@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<string_table>
+    <string id="ui_mcm_menu_pf_irc"><text>IRC</text></string>
+    <string id="ui_mcm_pf_irc_title"><text>IRC</text></string>
+    <string id="ui_mcm_pf_irc_open_chat_key"><text>Open IRC chat hotkey</text></string>
+    <string id="ui_mcm_pf_irc_open_chat_key_desc"><text>Opens the PDA directly on the IRC tab. Unbound by default.</text></string>
+</string_table>

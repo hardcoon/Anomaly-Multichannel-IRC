@@ -1,0 +1,105 @@
+-- Add the IRC page to Anomaly's PDA without replacing pda.xml. This preserves
+-- other UI patches and future PDA XML changes in the active mod stack.
+local CHAT_BUTTON = [[
+<button x="539" y="0" width="88" height="27" id="eptChat" frame_mode="0" stretch="1" hint="pf_irc_tab_hint">
+    <text align="c" vert_align="c" x="0" y="0" width="88" height="27" font="letterica16">pf_irc_tab</text>
+    <texture>ui_inGame2_pda_button</texture>
+    <text_color>
+        <t r="255" g="255" b="255"/>
+        <d r="255" g="255" b="255"/>
+        <e r="200" g="200" b="200"/>
+        <h r="170" g="170" b="170"/>
+    </text_color>
+</button>
+]]
+
+-- The stock "pda" profile uses large frame-line textures intended for the
+-- full PDA map.  On Anomaly it is unsafe for the three narrow IRC lists.
+-- Keep the original compact 10 px scrollbar, but build it from the simple
+-- stock scroll textures and frame_mode=0.
+local COMPACT_SCROLL_PROFILE = [[
+<pf_irc_compact height="10" height_v="10" hold_delay="40">
+    <up_arrow width="10" height="16" stretch="1">
+        <texture_e>ui_scroll_btn_up</texture_e>
+    </up_arrow>
+    <down_arrow width="10" height="16" stretch="1">
+        <texture_e>ui_scroll_btn_down</texture_e>
+    </down_arrow>
+    <back_v width="10" height="10" stretch="1">
+        <texture>ui_scroll_back</texture>
+    </back_v>
+    <box_v frame_mode="0" vertical="1">
+        <texture>ui_scroll_box</texture>
+    </box_v>
+</pf_irc_compact>
+]]
+
+local DARK_SCROLL_PROFILE = [[
+<pf_irc_compact_dark height="10" height_v="10" hold_delay="40">
+    <up_arrow width="10" height="16" stretch="1">
+        <texture_e>ui_pf_irc_scroll_dark_up</texture_e>
+    </up_arrow>
+    <down_arrow width="10" height="16" stretch="1">
+        <texture_e>ui_pf_irc_scroll_dark_down</texture_e>
+    </down_arrow>
+    <back_v width="10" height="10" stretch="1">
+        <texture>ui_pf_irc_scroll_dark_back</texture>
+    </back_v>
+    <box_v frame_mode="0" vertical="1">
+        <texture>ui_pf_irc_scroll_dark_box</texture>
+    </box_v>
+</pf_irc_compact_dark>
+]]
+
+local BUTTON_LAYOUT = {
+    eptTasks = 0,
+    eptRanking = 77,
+    eptRelations = 154,
+    eptContacts = 231,
+    eptEncyclopedia = 308,
+    eptRadio = 385,
+    eptLogs = 462
+}
+
+function on_xml_read()
+    RegisterScriptCallback("on_xml_read", function(xml_file_name, xml_obj)
+        if xml_file_name == [[ui\scroll_bar.xml]]
+        or xml_file_name == [[ui\scroll_bar_16.xml]]
+        or xml_file_name == [[ui\scroll_bar_21.xml]] then
+            local existing = xml_obj:query("pf_irc_compact")
+            if not existing or not existing[1] then
+                xml_obj:insertFromXMLString(COMPACT_SCROLL_PROFILE)
+            end
+            local dark_existing = xml_obj:query("pf_irc_compact_dark")
+            if not dark_existing or not dark_existing[1] then
+                xml_obj:insertFromXMLString(DARK_SCROLL_PROFILE)
+            end
+            return
+        end
+
+        if xml_file_name ~= [[ui\pda.xml]] and xml_file_name ~= [[ui\pda_16.xml]] then
+            return
+        end
+
+        local tabs = xml_obj:query("tab")
+        local tab = tabs and tabs[1] or nil
+        if not tab then return end
+        xml_obj:setElementAttr(tab, {x = 76, width = 627})
+
+        for id, x in pairs(BUTTON_LAYOUT) do
+            local buttons = xml_obj:query("tab > button[id=" .. id .. "]")
+            if buttons and buttons[1] then
+                xml_obj:setElementAttr(buttons[1], {x = x, width = 88, stretch = 1})
+            end
+            local labels = xml_obj:query("tab > button[id=" .. id .. "] > text")
+            if labels and labels[1] then
+                xml_obj:setElementAttr(labels[1], {x = 0, width = 88})
+            end
+        end
+
+        local existing = xml_obj:query("tab > button[id=eptChat]")
+        if not existing or not existing[1] then
+            xml_obj:insertFromXMLString(CHAT_BUTTON, tab, #tab.kids)
+        end
+    end)
+end

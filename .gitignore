@@ -1,0 +1,11 @@
+# Windows and editor leftovers
+Thumbs.db
+Desktop.ini
+*.tmp
+*.bak
+*.swp
+
+# Runtime data must not be committed with the distributable addon
+appdata/
+logs/
+*.log

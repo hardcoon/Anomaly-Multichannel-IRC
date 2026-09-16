@@ -1,0 +1,50 @@
+; Connection defaults shipped with the addon.
+; "Restore default profiles" restores every bundled profile from this file.
+; Profiles and their channels are removable unless deletable = false.
+; Runtime edits are written to $app_data_root$\pf_irc_chat_multichannel\profiles.ltx.
+
+[general_default]
+auto_login = false
+active_profile = primary
+notify_public_messages = true
+sound_public_messages = false
+notify_private_messages = true
+sound_private_messages = true
+
+[profile_primary_default]
+deletable = true
+address = nexus.hybridirc.com
+port = 6697
+tls = true
+encoding = utf-8
+nick =
+
+[channels_primary_default]
+count = 2
+channel_1 = #anomaly-main-cis
+key_1 = STARTANOMALYCIS
+require_registered_channel_1 = true
+required_modes_1 = knst
+channel_2 = #anomaly-main-en
+key_2 = STARTANOMALYEN
+require_registered_channel_2 = true
+required_modes_2 = knst
+
+[profile_backup_default]
+deletable = true
+address = irc.hybridirc.com
+port = 6697
+tls = true
+encoding = utf-8
+nick =
+
+[channels_backup_default]
+count = 2
+channel_1 = #anomaly-main-cis
+key_1 = STARTANOMALYCIS
+require_registered_channel_1 = true
+required_modes_1 = knst
+channel_2 = #anomaly-main-en
+key_2 = STARTANOMALYEN
+require_registered_channel_2 = true
+required_modes_2 = knst

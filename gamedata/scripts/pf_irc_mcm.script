@@ -1,0 +1,25 @@
+-- Optional Mod Configuration Menu integration. MCM discovers *_mcm.script
+-- files itself; the IRC tab remains usable when MCM is not installed.
+function on_mcm_load()
+    return {
+        id = "pf_irc",
+        sh = true,
+        gr = {
+            {
+                id = "title",
+                type = "slide",
+                link = "ui_options_slider_player",
+                text = "ui_mcm_pf_irc_title",
+                size = { 512, 50 },
+                spacing = 20
+            },
+            {
+                id = "open_chat_key",
+                type = "key_bind",
+                val = 2,
+                -- MCM 1.6.5+ uses -1 for an explicitly unbound key.
+                def = -1
+            }
+        }
+    }
+end
