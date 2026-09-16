@@ -8,7 +8,7 @@
 
 - Anomaly 1.5.3;
 - **[STALKER Anomaly Modded Exes от TheMrDemonized](https://github.com/themrdemonized/xray-monolith),
-  MT-версия**. Сборка GRA 2.5 проверена с `MT-TEST 2026.4.6`
+  MT-версия**. Сборка проверена с `MT-TEST 2026.4.6`
   (`xrCore` build 9920). На штатных исполняемых файлах Anomaly работа аддона не
   поддерживается;
 - установка через Mod Organizer 2 или ручное размещение содержимого аддона с
