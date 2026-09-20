@@ -1,0 +1,108 @@
+[Русский](README.md) | [English](README_EN.md)
+
+# Multichannel IRC chat for the PDA
+
+This addon is intended for Anomaly 1.5.3 and installation through Mod
+Organizer 2. Game resources are located in `gamedata`, while the external
+bridge is provided as `bin/pf_irc_bridge.exe`.
+
+## Documentation
+
+- registering a HybridIRC account: [English](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_EN.md) |
+  [Russian](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_RU.md);
+- creating a protected channel and adding it to the addon profiles:
+  [English](docs/HYBRIDIRC_SETUP_EN.md) |
+  [Russian](docs/HYBRIDIRC_SETUP_RU.md).
+
+## Requirements
+
+- Anomaly 1.5.3;
+- the **MT version of [STALKER Anomaly Modded Exes by
+  TheMrDemonized](https://github.com/themrdemonized/xray-monolith)**. The addon
+  has been tested with `MT-TEST 2026.4.6` (`xrCore` build 9920). The stock
+  Anomaly executables are not supported;
+- installation through Mod Organizer 2, or manual placement of the addon while
+  preserving the `gamedata` and `bin` directories;
+- internet access for `pf_irc_bridge.exe`. Your firewall or antivirus may ask
+  for permission to establish a network connection on the first launch;
+- MCM is optional. Without it, only the hotkey for opening the IRC tab directly
+  is unavailable.
+
+The MT engine is required for the extended script callbacks, dynamic XML hook,
+FFI calls, and safe input interception during game saves and loads used by the
+addon.
+
+## Self-contained components and limitations
+
+The addon is self-contained in the sense that it includes the interface, Lua
+scripts, textures, default profiles, and a ready-to-use IRC bridge. A separate
+IRC client or a permanently running third-party application is not required.
+This does not make the addon independent of the engine: the MT version of
+Modded Exes is a mandatory part of the environment.
+
+- the bridge starts only after manual or automatic authorization and exits
+  together with the game process that launched it;
+- one active profile creates one connection to an IRC server and can join
+  multiple channels simultaneously through that connection;
+- every profile has its own server and its own set of channels, keys, and
+  required modes;
+- temporary channels created with the `+` button exist only for the current
+  connection and are not added to the profile;
+- user profiles, history, the mute list, and notification exceptions are stored
+  in `$app_data_root$/pf_irc_chat_multichannel`;
+- channel keys and connection settings are stored locally in unencrypted LTX
+  files;
+- bridge diagnostic logs are written to `$app_data_root$/logs`;
+- after changing Lua, XML, or DDS files, fully restart the game: loading a save
+  alone does not clear the entire interface cache.
+
+## First launch
+
+1. Enable `Anomaly-Multichannel-IRC` with the highest priority in your MO2
+   profile.
+2. Start the game, open the PDA, and select the `IRC` tab.
+3. Press the gear button. Configure the IRC server on the “Profile” page and
+   one or more channels belonging to that profile on the “Channels” page.
+4. Save the profile, enter a nickname, and press “Authorize”.
+
+The addon includes two default profiles: `primary` for
+`nexus.hybridirc.com` and `backup` for `irc.hybridirc.com`. Each profile stores
+the shared `#anomaly-main-cis` and `#anomaly-main-en` channels, their keys, and
+their required modes independently. The network bridge does not start and no
+network connection is created before manual authorization.
+
+All default profiles can be deleted (`deletable = true`). A deleted default
+profile does not return after an ordinary restart, but remains defined in
+`gamedata/configs/pf_irc_chat_profiles.ltx`. The “Restore profiles” button adds
+all default profiles from that file again, including previously deleted ones,
+without modifying user-created profiles. Setting `deletable = false` in a
+profile section prevents deletion of both the profile and its channels.
+
+Channels are displayed on the left together with private conversations.
+Switching channels does not reconnect the IRC session. The top panel provides
+separate buttons for quickly joining a temporary channel (`+`), disabling
+notifications for the selected conversation, deleting the active channel or
+private conversation, and opening connection settings. A temporary channel
+only asks for its name and password: registration checks and required modes are
+disabled, and the channel is not saved to the profile.
+
+Public messages from `ChanServ` are displayed locally in a private `ChanServ`
+conversation, preventing service greetings from cluttering channel history.
+
+MCM contains one optional setting: a hotkey that opens the IRC tab directly.
+No hotkey is assigned by default. The chat continues to work without MCM; only
+hotkey configuration is unavailable. User profiles, the mute list, per-
+conversation notification settings, and history are stored in
+`$app_data_root$/pf_irc_chat_multichannel`.
+
+## Port details
+
+- the tab is injected through a dynamic XML hook and does not replace the stock
+  `pda.script`;
+- callbacks use the Anomaly lifecycle (`actor_on_update`, `on_game_load`,
+  `actor_on_net_destroy`);
+- configuration files are read through `$game_config$`, and the helper is
+  loaded from MO2's virtual `bin` directory;
+- the helper receives the launching engine's `GetCurrentProcessId()` and
+  monitors that PID; it does not require the process name to match `xrEngine`
+  or `AnomalyDX*.exe`.

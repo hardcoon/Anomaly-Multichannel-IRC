@@ -1,8 +1,18 @@
+[Русский](README.md) | [English](README_EN.md)
+
 # Многоканальный IRC-чат в КПК
 
 Аддон предназначен для Anomaly 1.5.3 и установки через Mod Organizer 2.
 Игровые ресурсы находятся в `gamedata`, а внешний мост — в
 `bin/pf_irc_bridge.exe`.
+
+## Документация
+
+- регистрация аккаунта HybridIRC: [на русском](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_RU.md) |
+  [на английском](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_EN.md);
+- создание защищённого канала и добавление его в профили аддона:
+  [на русском](docs/HYBRIDIRC_SETUP_RU.md) |
+  [на английском](docs/HYBRIDIRC_SETUP_EN.md).
 
 ## Требования
 
@@ -47,14 +57,6 @@ MT-движок нужен для используемых аддоном рас
   загрузка сохранения не очищает весь кэш интерфейса.
 
 ## Первый запуск
-
-Для регистрации аккаунта HybridIRC используйте отдельную инструкцию:
-[на русском](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_RU.md) или
-[на английском](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_EN.md).
-
-Создание защищённого канала и его добавление в стандартные профили описаны
-отдельно: [на русском](docs/HYBRIDIRC_SETUP_RU.md) или
-[на английском](docs/HYBRIDIRC_SETUP_EN.md).
 
 1. Включите `Anomaly-Multichannel-IRC` с наивысшим приоритетом в профиле MO2.
 2. Запустите игру и откройте КПК, выберите вкладку `IRC`.
