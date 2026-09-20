@@ -94,3 +94,12 @@ Flags:
 ```irc
 /msg ChanServ FLAGS #your-channel NEW_NICKNAME -oO
 ```
+
+## Official HybridIRC documentation
+
+- [HybridIRC help centre](https://www.hybridirc.com/help/);
+- [nickname registration](https://www.hybridirc.com/help/registration/nick-reg/);
+- [NickServ and ChanServ service commands](https://www.hybridirc.com/help/services/).
+
+If a network command or behaviour changes, follow the official documentation
+or ask for help in HybridIRC channel `#help`.

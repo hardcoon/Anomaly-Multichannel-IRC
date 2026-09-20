@@ -1,23 +1,21 @@
-# Registering a HybridIRC account and channel
+# Creating and configuring your own HybridIRC channel
 
-This guide explains how to register a HybridIRC account from scratch, create
-and protect your own channel, and then add it to the PDA IRC chat.
+This guide explains how to create and register your own HybridIRC channel,
+protect it, and then add it to the PDA IRC chat.
+
+You need a registered HybridIRC account before you begin. Account registration
+is covered in a [separate guide](HYBRIDIRC_ACCOUNT_REGISTRATION_EN.md).
 
 ## What you need
 
-- a working email address;
-- an available IRC nickname, for example the fictional `ZoneFox_731`;
+- a verified HybridIRC account identified through NickServ;
 - an available channel name beginning with `#`, for example
   `#anomaly-my-community`;
-- two different secrets: an account password and a channel key.
+- a separate channel key.
 
-| Value | Purpose | Where to enter it in the addon |
-| --- | --- | --- |
-| NickServ password | Proves ownership of the HybridIRC account | Nowhere |
-| Channel key | Allows the client to join a channel with mode `+k` | “Channel key” field |
-
-Do not reuse your account password as the channel key. Channel keys are stored
-locally in an unencrypted LTX file, so they must use a separate password.
+The channel key allows the client to join a channel with mode `+k` and belongs
+in the “Channel key” field. Keys are stored locally in an unencrypted LTX file,
+so do not reuse an account password or a password from another service.
 
 ## Where to run administrative commands
 
@@ -25,51 +23,14 @@ Open the [official HybridIRC webchat](https://webchat.hybridirc.com/) or connect
 with a regular IRC client to `irc.hybridirc.com` on port `6697` with TLS
 enabled.
 
-Run NickServ, ChanServ, and `/mode` commands in the external IRC client. The
-PDA input field only supports the addon's own commands and does not forward
-arbitrary administrative commands to the server. The “Authorize” button in the
-PDA starts the IRC connection; it does not log in to a NickServ account.
+Run ChanServ and `/mode` commands in the external IRC client. The PDA input
+field only supports the addon's own commands and does not forward arbitrary
+administrative commands to the server.
 
 Replace every value inside angle brackets below with your own value. Do not
 type the angle brackets themselves.
 
-## 1. Register an account
-
-1. Enter the webchat using the nickname you want. If it is already open under
-   another nickname, change it:
-
-   ```text
-   /nick <NICKNAME>
-   ```
-
-2. Check whether the nickname is available:
-
-   ```text
-   /msg NickServ INFO <NICKNAME>
-   ```
-
-   Choose another nickname if NickServ reports that it is already registered.
-
-3. Register the nickname using a strong password and a working email address:
-
-   ```text
-   /msg NickServ REGISTER <ACCOUNT_PASSWORD> <EMAIL>
-   ```
-
-4. Open the email from `HybridIRC Network Services` and follow its verification
-   link. Check the spam folder if the message is missing. HybridIRC allows 24
-   hours to complete verification and recommends allowing up to 15 minutes for
-   delivery.
-
-5. Identify to the account after reconnecting:
-
-   ```text
-   /msg NickServ IDENTIFY <ACCOUNT_PASSWORD>
-   ```
-
-   A web client may instead provide a separate password field while connecting.
-
-## 2. Create and register a channel
+## 1. Create and register a channel
 
 Your account must be verified and the current nickname must be identified to
 NickServ before you register a channel.
@@ -105,7 +66,7 @@ NickServ before you register a channel.
    The response should contain the founder, registration date, and channel
    settings.
 
-## 3. Set a channel key and the recommended modes
+## 2. Set a channel key and the recommended modes
 
 The recommended mode set for a private addon channel is `+knst`:
 
@@ -156,7 +117,7 @@ nickname for the game connection, such as the fictional `ZoneFox_731_PDA`, and
 make administrative changes from the webchat while identified to the owner's
 account.
 
-## 4. Add the channel through the PDA settings
+## 3. Add the channel through the PDA settings
 
 1. Open the PDA, select the `IRC` tab, and press the gear button.
 2. Open the “Channels” page and press “Add”.
@@ -174,7 +135,7 @@ registered, joins with the configured key, and then checks every letter from
 the “Required modes” field. If the server key or modes do not match the addon
 settings, the channel intentionally does not become ready.
 
-## 5. Add the channel to the addon's default profiles
+## 4. Add the channel to the addon's default profiles
 
 The bundled default profile file is:
 
@@ -244,7 +205,6 @@ profiles are not deleted.
 ## Official HybridIRC documentation
 
 - [HybridIRC help centre](https://www.hybridirc.com/help/);
-- [nickname registration](https://www.hybridirc.com/help/registration/nick-reg/);
 - [channel registration](https://www.hybridirc.com/help/registration/chan-reg/);
 - [creating and configuring a channel](https://www.hybridirc.com/help/create-your-own-chat-room/);
 - [channel modes](https://www.hybridirc.com/help/channel-modes/);

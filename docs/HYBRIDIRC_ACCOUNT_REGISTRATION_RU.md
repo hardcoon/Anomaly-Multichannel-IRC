@@ -94,3 +94,12 @@
 ```irc
 /msg ChanServ FLAGS #твой-канал НОВЫЙ_НИК -oO
 ```
+
+## Официальная документация HybridIRC
+
+- [справочный центр HybridIRC](https://www.hybridirc.com/help/);
+- [регистрация ника](https://www.hybridirc.com/help/registration/nick-reg/);
+- [команды сервисов NickServ и ChanServ](https://www.hybridirc.com/help/services/).
+
+Если команда или поведение сети изменились, ориентируйтесь на официальную
+документацию и канал поддержки `#help` в HybridIRC.
