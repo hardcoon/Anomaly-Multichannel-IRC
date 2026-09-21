@@ -188,6 +188,25 @@ assert(stored_two_preview == "stored-two-one")
 assert(select_conversation(channel_key("#stored-two")))
 assert(#get_messages() == 1 and get_messages()[1].text == "stored-two-one")
 
+-- Private IRC NOTICE targets contain our own nickname. They must become a
+-- visible service dialog instead of an unlisted channel:tester object.
+events = { { "NOTICE", "Tester", "NickServ", "account:nickserv",
+    "This nickname is registered.", } }
+update()
+local nickserv_key = nil
+for _, conversation in ipairs(get_conversations()) do
+    if conversation.nick == "NickServ" then nickserv_key = conversation.key end
+end
+assert(nickserv_key and select_conversation(nickserv_key))
+assert(#get_messages() == 1 and get_messages()[1].text == "This nickname is registered.")
+
+-- A NOTICE explicitly addressed to a channel remains in that channel.
+events = { { "NOTICE", "#stored-two", "OperServ", "host:services",
+    "Channel maintenance notice.", } }
+update()
+assert(select_conversation(channel_key("#stored-two")))
+assert(get_messages()[#get_messages()].text == "Channel maintenance notice.")
+
 assert(select_conversation(channel_key("#memory")))
 deliver("#memory", 1, 25)
 assert(#get_messages() == 25)

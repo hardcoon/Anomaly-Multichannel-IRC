@@ -103,6 +103,11 @@ local function channel_key(name)
     return "channel:" .. irc_casefold(trim(name))
 end
 
+local function is_irc_channel_target(name)
+    local prefix = trim(name):sub(1, 1)
+    return prefix == "#" or prefix == "&" or prefix == "+" or prefix == "!"
+end
+
 local function ensure_channel(name, definition)
     name = trim(name)
     if name == "" then return nil end
@@ -1044,16 +1049,22 @@ local function handle_event(fields)
     elseif command == "PRIVATE_MESSAGE" then
         add_private_message(fields[2], fields[3], fields[4], fields[5] == "true")
     elseif command == "NOTICE" then
-        local channel_name, nick, identity, text
+        local target, nick, identity, text
         if fields[5] ~= nil then
-            channel_name, nick, identity, text = fields[2], fields[3], fields[4], fields[5]
+            target, nick, identity, text = fields[2], fields[3], fields[4], fields[5]
         else
             nick, identity, text = fields[2], fields[3], fields[4]
         end
-        if irc_casefold(nick) == "chanserv" then
-            add_private_message(nick, identity, text, false)
+        -- The bridge includes the IRC NOTICE target in the new wire format.
+        -- A private notice is addressed to our current nickname, not to a
+        -- channel. Treating that value as a channel used to put NickServ
+        -- warnings into an invisible channel:<our-nick> object. Mirror normal
+        -- IRC clients instead: channel notices stay in their channel, while
+        -- notices addressed directly to us open a service/private dialog.
+        if target and is_irc_channel_target(target) then
+            add_message("system", nick, identity, text, false, target)
         else
-            add_message("system", nick, identity, text, false, channel_name)
+            add_private_message(nick, identity, text, false)
         end
     elseif command == "USERS_CLEAR" or command == "USERS_SNAPSHOT_BEGIN" then
         local channel = ensure_channel(fields[2] or (active_channel() and active_channel().name))
