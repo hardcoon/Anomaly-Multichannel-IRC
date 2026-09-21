@@ -42,6 +42,10 @@ Modded Exes is a mandatory part of the environment.
 
 - the bridge starts only after manual or automatic authorization and exits
   together with the game process that launched it;
+- if the Lua IPC connection is temporarily lost during an F9 reload, the
+  bridge keeps up to 100 incoming messages no older than 5 minutes in memory
+  and replays them in order after the interface reconnects; exiting the bridge
+  process clears this queue;
 - one active profile creates one connection to an IRC server and can join
   multiple channels simultaneously through that connection;
 - every profile has its own server and its own set of channels, keys, and

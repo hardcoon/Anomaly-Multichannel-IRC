@@ -9,3 +9,8 @@ Desktop.ini
 appdata/
 logs/
 *.log
+
+# Local .NET build output for the bundled IRC bridge
+tools/**/bin/
+tools/**/obj/
+tools/.build/
