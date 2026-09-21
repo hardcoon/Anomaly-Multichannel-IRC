@@ -54,6 +54,9 @@ Modded Exes is a mandatory part of the environment.
   connection and are not added to the profile;
 - user profiles, history, the mute list, and notification exceptions are stored
   in `$app_data_root$/pf_irc_chat_multichannel`;
+- the bridge derives a stable client identifier from the system `MachineGuid`,
+  and automatically recreates or repairs `identity.ltx` after deletion or
+  manual modification;
 - channel keys and connection settings are stored locally in unencrypted LTX
   files;
 - bridge diagnostic logs are written to `$app_data_root$/logs`;
@@ -92,6 +95,28 @@ disabled, and the channel is not saved to the profile.
 
 Public messages from `ChanServ` are displayed locally in a private `ChanServ`
 conversation, preventing service greetings from cluttering channel history.
+
+## Client identity and mute
+
+On startup, the bridge reads the Windows system `MachineGuid` and derives a
+separate add-on UUID from it with SHA-256. The raw `MachineGuid` is neither
+written to the add-on files nor sent to IRC. The derived UUID is stored in
+`$app_data_root$/pf_irc_chat_multichannel/identity.ltx`; deleting or editing
+that file causes the bridge to restore the correct value before the Lua client
+connects.
+
+Under Wine/Proton, the bridge reads the active Wine prefix's `MachineGuid`
+through the same Windows Registry API. Reinstalling Windows or deleting the
+Wine prefix produces a new system identifier and therefore a new add-on UUID.
+
+Local mute entries use `install:<UUID>`, not the displayed nickname, so a
+nickname or IRC account change does not bypass a mute. This is a stable client
+identifier, not cryptographic device attestation: a modified bridge build can
+still forge the advertised value.
+
+The bridge does not trust the ID supplied by Lua during connection: it checks
+the system-derived value again and uses that value for the IRC session. Manual
+editing of `identity.ltx` therefore does not change the mute key.
 
 MCM contains one optional setting: a hotkey that opens the IRC tab directly.
 No hotkey is assigned by default. The chat continues to work without MCM; only

@@ -1232,10 +1232,13 @@ local function connect_current_profile()
     if not valid then connection_failed(validation_error, validation_error) return false end
     sync_channels_from_profile(profile)
     initialize_history(true)
-    local identity, identity_error = pf_irc_chat_config.get_identity()
-    if not identity then connection_failed(identity_error, identity_error) return false end
-    local started, start_error = pf_irc_chat_transport.start(identity.install_id)
+    local started, start_error = pf_irc_chat_transport.start()
     if not started then connection_failed(start_error, start_error) return false end
+
+    -- The helper owns the stable device identity. It synchronizes identity.ltx
+    -- before exposing the pipe, so always discard a value cached before start.
+    local identity, identity_error = pf_irc_chat_config.get_identity(true)
+    if not identity then connection_failed(identity_error, identity_error) return false end
 
     if start_error == "attached" then
         runtime.chat_open = true
@@ -1276,10 +1279,10 @@ local function update_impl()
         if runtime.resume_probe_until_ms > 0 and now <= runtime.resume_probe_until_ms and
             now >= runtime.next_resume_probe_ms then
             runtime.next_resume_probe_ms = now + 100
-            local identity = pf_irc_chat_config.get_identity()
-            if identity then
-                local attached = pf_irc_chat_transport.attach(identity.install_id)
-                if attached then
+            local attached = pf_irc_chat_transport.attach()
+            if attached then
+                local identity = pf_irc_chat_config.get_identity(true)
+                if identity then
                     runtime.authorized = true
                     runtime.chat_open = true
                     runtime.ready = false

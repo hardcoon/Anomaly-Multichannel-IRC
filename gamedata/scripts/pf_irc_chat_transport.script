@@ -149,18 +149,18 @@ function available()
     return ffi_ok and kernel32 ~= nil and executable_path() ~= nil
 end
 
-local function pipe_paths(install_id)
-    local token = tostring(install_id or ""):gsub("[^A-Za-z0-9]", "")
-    if token == "" then return nil, nil, "install_id_invalid" end
+local function pipe_paths()
+    local token = tostring(tonumber(kernel32.GetCurrentProcessId()) or 0)
+    if token == "0" then return nil, nil, "process_id_invalid" end
     local pipe_name = PIPE_PREFIX .. token
     return pipe_name, "\\\\.\\pipe\\" .. pipe_name
 end
 
-function attach(install_id)
+function attach()
     if state.started then return true, "existing" end
     if not ffi_ok or kernel32 == nil then return false, "ffi_unavailable" end
 
-    local pipe_name, full_pipe, pipe_error = pipe_paths(install_id)
+    local pipe_name, full_pipe, pipe_error = pipe_paths()
     if not pipe_name then return false, pipe_error end
     -- A replacement Lua context can arrive while the helper is still switching
     -- named-pipe clients after F5/F9. Give the existing server time to expose
@@ -184,11 +184,11 @@ function attach(install_id)
     return true, "attached"
 end
 
-function start(install_id)
+function start()
     if state.started then return true end
     if not available() then return false, "ffi_unavailable" end
 
-    local attached, attach_state = attach(install_id)
+    local attached, attach_state = attach()
     if attached then return true, attach_state end
 
     -- Only FILE_NOT_FOUND/PATH_NOT_FOUND prove that there is no helper. Busy,
@@ -203,12 +203,17 @@ function start(install_id)
     if not probe then return false, "helper_missing" end
     probe:close()
 
-    local pipe_name, full_pipe, pipe_error = pipe_paths(install_id)
+    local pipe_name, full_pipe, pipe_error = pipe_paths()
     if not pipe_name then return false, pipe_error end
     state.pipe_name = pipe_name
     local parent_pid = tonumber(kernel32.GetCurrentProcessId()) or 0
     local log_path = diagnostic_log_path()
     local config_path = runtime_config_path()
+    local identity_path = pf_irc_chat_config and pf_irc_chat_config.get_identity_path and
+        pf_irc_chat_config.get_identity_path() or nil
+    if identity_path == nil or identity_path == "" then
+        return false, "identity_path_unavailable"
+    end
     local command = string.format('"%s" --pipe %s --parent-pid %d',
         exe, state.pipe_name, parent_pid)
     if log_path ~= nil and log_path ~= "" then
@@ -217,6 +222,7 @@ function start(install_id)
     if config_path ~= nil and config_path ~= "" then
         command = command .. string.format(' --config "%s"', config_path)
     end
+    command = command .. string.format(' --identity "%s"', identity_path)
     local command_buffer = ffi.new("char[?]", #command + 1)
     ffi.copy(command_buffer, command)
     local startup = ffi.new("PF_IRC_STARTUPINFOA[1]")

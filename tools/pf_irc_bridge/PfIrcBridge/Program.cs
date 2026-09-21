@@ -15,7 +15,7 @@ namespace PfIrcBridge;
 
 internal static class Program
 {
-	private sealed record LaunchOptions(string PipeName, int? ParentProcessId, string? LogPath, string? ConfigPath);
+	private sealed record LaunchOptions(string PipeName, int? ParentProcessId, string? LogPath, string? ConfigPath, string? IdentityPath);
 
 	private sealed class IpcEmitter : IAsyncDisposable
 	{
@@ -248,11 +248,25 @@ internal static class Program
 		LaunchOptions launchOptions = ParseOptions(args);
 		if ((object)launchOptions == null)
 		{
-			Console.Error.WriteLine("Usage: pf_irc_bridge.exe --pipe pf_irc_chat_<token> [--parent-pid <xrEngine pid>] [--log <path>] [--config <path>]");
+			Console.Error.WriteLine("Usage: pf_irc_bridge.exe --pipe pf_irc_chat_<token> [--parent-pid <xrEngine pid>] [--log <path>] [--config <path>] [--identity <path>]");
 			return 2;
 		}
 		DiagnosticLog.Initialize(launchOptions.LogPath);
-		DiagnosticLog.Write("helper_start", $"pipe={launchOptions.PipeName} parent_pid={launchOptions.ParentProcessId?.ToString() ?? "none"} " + "config=" + (launchOptions.ConfigPath ?? "defaults"));
+		DiagnosticLog.Write("helper_start", $"pipe={launchOptions.PipeName} parent_pid={launchOptions.ParentProcessId?.ToString() ?? "none"} " + "config=" + (launchOptions.ConfigPath ?? "defaults") + " identity=" + (launchOptions.IdentityPath == null ? "legacy" : "managed"));
+		if (launchOptions.IdentityPath != null)
+		{
+			try
+			{
+				DeviceIdentity.SyncResult syncResult = DeviceIdentity.Synchronize(launchOptions.IdentityPath);
+				DiagnosticLog.Write("identity_sync", $"source={syncResult.Source} rewritten={syncResult.Rewritten.ToString().ToLowerInvariant()}");
+			}
+			catch (Exception ex)
+			{
+				DiagnosticLog.Write("identity_sync_failed", ex.GetType().Name + ": " + ex.Message);
+				Console.Error.WriteLine("Device identity could not be synchronized: " + ex.Message);
+				return 1;
+			}
+		}
 		BridgeSettings bridgeSettings = BridgeSettings.Load(launchOptions.ConfigPath);
 		using Semaphore instanceGate = new Semaphore(1, 1, "Local\\" + launchOptions.PipeName + "_instance");
 		bool ownsInstance = false;
@@ -261,7 +275,7 @@ internal static class Program
 			ownsInstance = instanceGate.WaitOne(0, exitContext: false);
 			if (!ownsInstance)
 			{
-				DiagnosticLog.Write("singleton_refused", "another helper already owns this install pipe");
+				DiagnosticLog.Write("singleton_refused", "another helper already owns this game pipe");
 				return 0;
 			}
 			DiagnosticLog.Write("singleton_acquired");
@@ -299,7 +313,7 @@ internal static class Program
 	private static LaunchOptions? ParseOptions(string[] args)
 	{
 		int num = args.Length;
-		if (num != 2 && num != 4 && num != 6 && num != 8)
+		if (num != 2 && num != 4 && num != 6 && num != 8 && num != 10)
 		{
 			return null;
 		}
@@ -307,6 +321,7 @@ internal static class Program
 		int? parentProcessId = null;
 		string logPath = null;
 		string configPath = null;
+		string identityPath = null;
 		for (int i = 0; i < args.Length; i += 2)
 		{
 			if (args[i].Equals("--pipe", StringComparison.OrdinalIgnoreCase))
@@ -329,6 +344,11 @@ internal static class Program
 				configPath = args[i + 1].Trim();
 				continue;
 			}
+			if (args[i].Equals("--identity", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(args[i + 1]))
+			{
+				identityPath = args[i + 1].Trim();
+				continue;
+			}
 			return null;
 		}
 		if (text != null)
@@ -336,7 +356,7 @@ internal static class Program
 			num = text.Length;
 			if (num >= 8 && num <= 100 && text.StartsWith("pf_irc_chat_", StringComparison.Ordinal) && !text.Any((char character) => !char.IsLetterOrDigit(character) && character != '_'))
 			{
-				return new LaunchOptions(text, parentProcessId, logPath, configPath);
+				return new LaunchOptions(text, parentProcessId, logPath, configPath, identityPath);
 			}
 		}
 		return null;
@@ -409,6 +429,21 @@ internal static class Program
 						{
 							while (!cancellationToken.IsCancellationRequested)
 							{
+								if (options.IdentityPath != null)
+								{
+									try
+									{
+										DeviceIdentity.SyncResult syncResult = DeviceIdentity.Synchronize(options.IdentityPath);
+										if (syncResult.Rewritten)
+										{
+											DiagnosticLog.Write("identity_repaired", $"source={syncResult.Source}");
+										}
+									}
+									catch (Exception ex)
+									{
+										DiagnosticLog.Write("identity_repair_failed", ex.GetType().Name + ": " + ex.Message);
+									}
+								}
 								NamedPipeServerStream pipe = NamedPipeServerStreamAcl.Create(options.PipeName, PipeDirection.InOut, -1, PipeTransmissionMode.Byte, PipeOptions.WriteThrough | PipeOptions.Asynchronous, 8192, 8192, security);
 								try
 								{
@@ -584,20 +619,41 @@ internal static class Program
 										{
 											await emitter.EmitAsync(new string[3] { "ERROR", "profile_invalid", error2 });
 										}
-										else if (session != null && session.MatchesProfile(profile) && !session.IsFinished)
-										{
-											DiagnosticLog.Write("connect_idempotent", "active profile retained");
-											await session.EmitResumeSnapshotAsync();
-										}
 										else
 										{
-											if (session != null)
+											if (options.IdentityPath != null)
 											{
-												DiagnosticLog.Write("connect_replace", session.IsFinished ? "previous session finished; starting an explicit new attempt" : "profile changed; stopping previous session");
-												await session.DisposeAsync();
+												try
+												{
+													DeviceIdentity.SyncResult syncResult = DeviceIdentity.Synchronize(options.IdentityPath);
+													if (profile.InstallId != syncResult.Id)
+													{
+														DiagnosticLog.Write("identity_input_overridden", "CONNECT used the bridge-managed device identity");
+														profile = profile with { InstallId = syncResult.Id };
+													}
+												}
+												catch (Exception ex)
+												{
+													DiagnosticLog.Write("identity_connect_failed", ex.GetType().Name + ": " + ex.Message);
+													await emitter.EmitAsync(new string[3] { "ERROR", "identity_unavailable", "The stable device identity could not be synchronized." });
+													break;
+												}
 											}
-											session = new IrcSession(profile, bridgeSettings, emitter.EmitAsync);
-											session.Start();
+											if (session != null && session.MatchesProfile(profile) && !session.IsFinished)
+											{
+												DiagnosticLog.Write("connect_idempotent", "active profile retained");
+												await session.EmitResumeSnapshotAsync();
+											}
+											else
+											{
+												if (session != null)
+												{
+													DiagnosticLog.Write("connect_replace", session.IsFinished ? "previous session finished; starting an explicit new attempt" : "profile changed; stopping previous session");
+													await session.DisposeAsync();
+												}
+												session = new IrcSession(profile, bridgeSettings, emitter.EmitAsync);
+												session.Start();
+											}
 										}
 										break;
 									}
