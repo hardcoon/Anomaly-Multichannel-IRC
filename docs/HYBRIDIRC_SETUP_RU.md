@@ -155,6 +155,7 @@ channel_1 = #anomaly-my-community
 key_1 = MY_CHANNEL_KEY
 require_registered_channel_1 = true
 required_modes_1 = knst
+store_history_1 = false
 ```
 
 Пример добавления третьего канала к двум существующим:
@@ -167,16 +168,19 @@ channel_1 = #anomaly-main-cis
 key_1 = FIRST_CHANNEL_KEY
 require_registered_channel_1 = true
 required_modes_1 = knst
+store_history_1 = true
 
 channel_2 = #anomaly-main-en
 key_2 = SECOND_CHANNEL_KEY
 require_registered_channel_2 = true
 required_modes_2 = knst
+store_history_2 = false
 
 channel_3 = #anomaly-my-community
 key_3 = MY_CHANNEL_KEY
 require_registered_channel_3 = true
 required_modes_3 = knst
+store_history_3 = false
 ```
 
 Правила заполнения:
@@ -184,11 +188,21 @@ required_modes_3 = knst
 - `count` должен точно соответствовать количеству каналов;
 - номера должны идти подряд от `1` до `count`, без пропусков;
 - у каждого `channel_N` должны быть строки `key_N`,
-  `require_registered_channel_N` и `required_modes_N` с тем же номером;
+  `require_registered_channel_N`, `required_modes_N` и `store_history_N` с тем
+  же номером;
 - в `required_modes_N` пишутся только буквы режимов, без `+`;
 - пароль NickServ в этот файл никогда не записывается;
 - если `primary` и `backup` должны подключаться к одинаковым каналам, обновите
   обе секции.
+
+`store_history_N = true` включает локальный журнал конкретного канала, а
+`false` оставляет только ограниченное окно текущего запуска. Новые каналы
+рекомендуется начинать с `false`. Если `primary` и `backup` являются резервными
+подключениями к одной сети, задайте им одинаковый
+`history_namespace = hybridirc` в секциях `[profile_*_default]`: тогда они будут
+использовать один журнал канала без дублей по профилям. Общие параметры
+`history_window_messages` (50–1000) и `store_private_history` находятся в
+`[general_default]`. Подробнее: [локальная история](../README.md#локальная-история).
 
 Этот файл задаёт поставляемые с аддоном значения, но не перезаписывает
 пользовательские профили при каждом запуске. Рабочая копия сохраняется в:

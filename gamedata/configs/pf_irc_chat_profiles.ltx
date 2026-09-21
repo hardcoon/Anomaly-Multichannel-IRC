@@ -10,6 +10,8 @@ notify_public_messages = true
 sound_public_messages = false
 notify_private_messages = true
 sound_private_messages = true
+history_window_messages = 150
+store_private_history = true
 
 [profile_primary_default]
 deletable = true
@@ -18,6 +20,7 @@ port = 6697
 tls = true
 encoding = utf-8
 nick =
+history_namespace = hybridirc
 
 [channels_primary_default]
 count = 2
@@ -25,10 +28,12 @@ channel_1 = #anomaly-main-cis
 key_1 = STARTANOMALYCIS
 require_registered_channel_1 = true
 required_modes_1 = knst
+store_history_1 = true
 channel_2 = #anomaly-main-en
 key_2 = STARTANOMALYEN
 require_registered_channel_2 = true
 required_modes_2 = knst
+store_history_2 = false
 
 [profile_backup_default]
 deletable = true
@@ -37,6 +42,7 @@ port = 6697
 tls = true
 encoding = utf-8
 nick =
+history_namespace = hybridirc
 
 [channels_backup_default]
 count = 2
@@ -44,7 +50,9 @@ channel_1 = #anomaly-main-cis
 key_1 = STARTANOMALYCIS
 require_registered_channel_1 = true
 required_modes_1 = knst
+store_history_1 = true
 channel_2 = #anomaly-main-en
 key_2 = STARTANOMALYEN
 require_registered_channel_2 = true
 required_modes_2 = knst
+store_history_2 = false

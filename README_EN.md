@@ -95,6 +95,41 @@ hotkey configuration is unavailable. User profiles, the mute list, per-
 conversation notification settings, and history are stored in
 `$app_data_root$/pf_irc_chat_multichannel`.
 
+## Local history
+
+History is paged and split into one append-only UTF-8 `.log` per channel or
+private conversation under
+`$app_data_root$/pf_irc_chat_multichannel/history/<history_namespace>`. Opening
+a conversation reads only its latest 50 messages; scrolling loads additional
+pages of 50. The UI retains at most `history_window_messages` messages at once
+(150 by default), so even a log tens of megabytes in size is never loaded in
+full. The old shared `history.txt` is ignored and is not migrated.
+
+Each namespace contains a compact `index.ltx` with no message bodies and
+separate conversation logs under the `channels` and `private` subdirectories.
+
+History settings are intentionally LTX-only and are not exposed in the PDA:
+
+```ini
+[general_default]
+history_window_messages = 150 ; accepted range: 50–1000
+store_private_history = true
+
+[profile_primary_default]
+history_namespace = hybridirc
+
+[channels_primary_default]
+store_history_1 = true
+store_history_2 = false
+```
+
+Profiles for the same IRC service can share a `history_namespace`; the bundled
+`primary` and `backup` profiles therefore use the same HybridIRC logs. A new
+profile defaults to a namespace matching its profile name. New and temporary
+channels do not store history by default. Disabling storage removes an
+unreferenced channel log, while disabling `store_private_history` removes all
+private logs.
+
 ## Port details
 
 - the tab is injected through a dynamic XML hook and does not replace the stock

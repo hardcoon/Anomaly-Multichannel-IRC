@@ -459,6 +459,10 @@ function pf_irc_chat_tab:__init() super()
     self.message_view_cache = {}
     self.message_view_clock = 0
     self.active_message_view = nil
+    self.history_edge_direction = nil
+    self.history_edge_conversation = nil
+    self.history_scroll_anchor = nil
+    self.pending_message_scroll_frames = 0
     self.user_rows = {}
     self.dialog_rows = {}
     self.user_action_target = nil
@@ -988,12 +992,21 @@ function pf_irc_chat_tab:Update()
     end
     CUIScriptWnd.Update(self)
     self:Pulse()
+    if self.pending_message_scroll_frames > 0 and self.messages then
+        -- CUIScrollView recalculates its maximum only after the newly rebuilt
+        -- rows have passed through a native UI frame. Repeat the request in
+        -- the following frame so a view that was already at the bottom stays
+        -- attached to the real, newly extended bottom.
+        self.messages:ScrollToEnd()
+        self.pending_message_scroll_frames = self.pending_message_scroll_frames - 1
+    end
     self:UpdateRightButtonHint()
 end
 
 function pf_irc_chat_tab:Pulse()
     local state = pf_irc_chat.get_state()
     if state.revision ~= self.last_revision then self:Refresh(false) end
+    self:PollHistoryPaging(state)
     local scope = self:InputScope()
     if scope ~= self.last_input_scope then
         self:ReleaseInlineInput()
@@ -1010,6 +1023,36 @@ function pf_irc_chat_tab:Pulse()
         self.last_layout = layout
         self.layout:SetText(layout)
     end
+end
+
+function pf_irc_chat_tab:PollHistoryPaging(state)
+    if not state.chat_open or not self.messages then return end
+    local ok, minimum, maximum, current = pcall(function()
+        return self.messages:GetMinScrollPos(), self.messages:GetMaxScrollPos(),
+            self.messages:GetCurrentScrollPos()
+    end)
+    if not ok or maximum <= minimum then
+        self.history_edge_direction = nil
+        return
+    end
+    local direction = nil
+    if state.history_has_older and current <= minimum + 2 then direction = "older"
+    elseif state.history_has_newer and current >= maximum - 2 then direction = "newer" end
+    if not direction then
+        self.history_edge_direction = nil
+        self.history_edge_conversation = state.active_conversation
+        return
+    end
+    if self.history_edge_direction == direction and
+        self.history_edge_conversation == state.active_conversation then return end
+    self.history_edge_direction = direction
+    self.history_edge_conversation = state.active_conversation
+    self.history_scroll_anchor = {
+        direction = direction, conversation = state.active_conversation,
+        position = current, maximum = maximum
+    }
+    local loaded = pf_irc_chat.load_message_page(direction)
+    if loaded then self:Refresh(false) else self.history_scroll_anchor = nil end
 end
 
 function pf_irc_chat_tab:InputScope()
@@ -1418,6 +1461,12 @@ function pf_irc_chat_tab:ShowMessageView(conversation_key, messages, signature)
         return
     end
 
+    local same_view = self.active_message_view == key
+    local old_position = self.messages:GetCurrentScrollPos()
+    local old_maximum = self.messages:GetMaxScrollPos()
+    local was_at_bottom = old_position >= old_maximum - 4
+    local paging_anchor = self.history_scroll_anchor and
+        self.history_scroll_anchor.conversation == key
     self.messages:Clear()
     if not entry or entry.signature ~= signature then
         entry = { signature = signature, rows = {}, last_used = 0 }
@@ -1443,7 +1492,12 @@ function pf_irc_chat_tab:ShowMessageView(conversation_key, messages, signature)
     self.active_message_view = key
     self:TouchMessageView(entry)
     self:TrimMessageViewCache(key)
-    self.messages:ScrollToEnd()
+    if not same_view or (was_at_bottom and not paging_anchor) then
+        self.pending_message_scroll_frames = 2
+        self.messages:ScrollToEnd()
+    else
+        self.messages:SetScrollPos(old_position)
+    end
 end
 
 function pf_irc_chat_tab:RefreshChat(state)
@@ -1516,7 +1570,16 @@ function pf_irc_chat_tab:RefreshChat(state)
     local messages = pf_irc_chat.get_messages()
     local message_signature = message_list_signature(messages)
     self:ShowMessageView(state.active_conversation, messages, message_signature)
-
+    local anchor = self.history_scroll_anchor
+    if anchor and anchor.conversation == state.active_conversation then
+        if anchor.direction == "older" then
+            local new_maximum = self.messages:GetMaxScrollPos()
+            self.messages:SetScrollPos(anchor.position + (new_maximum - anchor.maximum))
+        else
+            self.messages:SetScrollPos(anchor.position)
+        end
+        self.history_scroll_anchor = nil
+    end
     local visible_users = pf_irc_chat.get_visible_users()
     self.users_caption:SetText(string.format(translated("pf_irc_participants_count"), #visible_users))
     self:RefreshUsers(visible_users)
@@ -1956,7 +2019,8 @@ function pf_irc_chat_tab:AddSettingsChannel()
         return
     end
     self.settings_channels[#self.settings_channels + 1] = {
-        name = "#", key = "", require_registered_channel = false, required_modes = ""
+        name = "#", key = "", require_registered_channel = false, required_modes = "",
+        store_history = false
     }
     self:RefreshSettingsChannelList()
     self:FillSettingsChannel(#self.settings_channels)
@@ -1991,6 +2055,7 @@ function pf_irc_chat_tab:FillProfile(profile_name, profile)
     self.input_fields:set_text("settings_encoding", tostring(profile.encoding or "utf-8"))
     self.input_fields:set_text("settings_nick", tostring(profile.nick or ""))
     self.settings_loaded_profile_name = tostring(profile_name or ""):lower()
+    self.settings_history_namespace = tostring(profile.history_namespace or profile_name or ""):lower()
     self.settings_profile_deletable = profile.deletable ~= false
     self.settings_channels = {}
     for _, channel in ipairs(profile.channels or {}) do
@@ -1998,14 +2063,16 @@ function pf_irc_chat_tab:FillProfile(profile_name, profile)
             name = tostring(channel.name or ""),
             key = tostring(channel.key or ""),
             require_registered_channel = channel.require_registered_channel == true,
-            required_modes = tostring(channel.required_modes or "")
+            required_modes = tostring(channel.required_modes or ""),
+            store_history = channel.store_history == true
         }
     end
     if #self.settings_channels == 0 then
         self.settings_channels[1] = {
             name = tostring(profile.channel or ""), key = tostring(profile.key or ""),
             require_registered_channel = profile.require_registered_channel == true,
-            required_modes = tostring(profile.required_modes or "")
+            required_modes = tostring(profile.required_modes or ""),
+            store_history = profile.store_history == true
         }
     end
     self.settings_channel_index = 1
@@ -2078,11 +2145,17 @@ end
 
 function pf_irc_chat_tab:ReadProfileForm()
     self:CommitSettingsChannel()
-    return self.input_fields:get_text("settings_profile"):lower(), {
+    local profile_name = self.input_fields:get_text("settings_profile"):lower()
+    local namespace = self.settings_history_namespace
+    if profile_name ~= tostring(self.settings_loaded_profile_name or ""):lower() then
+        namespace = profile_name
+    end
+    return profile_name, {
         address = self.input_fields:get_text("settings_address"), channels = self.settings_channels,
         port = tonumber(self.input_fields:get_text("settings_port")), tls = self.tls:GetCheck() == true,
         encoding = self.input_fields:get_text("settings_encoding"),
-        nick = self.input_fields:get_text("settings_nick")
+        nick = self.input_fields:get_text("settings_nick"),
+        history_namespace = namespace
     }
 end
 

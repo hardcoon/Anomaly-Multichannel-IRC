@@ -156,6 +156,7 @@ channel_1 = #anomaly-my-community
 key_1 = MY_CHANNEL_KEY
 require_registered_channel_1 = true
 required_modes_1 = knst
+store_history_1 = false
 ```
 
 Example of adding a third channel after two existing channels:
@@ -168,28 +169,40 @@ channel_1 = #anomaly-main-cis
 key_1 = FIRST_CHANNEL_KEY
 require_registered_channel_1 = true
 required_modes_1 = knst
+store_history_1 = true
 
 channel_2 = #anomaly-main-en
 key_2 = SECOND_CHANNEL_KEY
 require_registered_channel_2 = true
 required_modes_2 = knst
+store_history_2 = false
 
 channel_3 = #anomaly-my-community
 key_3 = MY_CHANNEL_KEY
 require_registered_channel_3 = true
 required_modes_3 = knst
+store_history_3 = false
 ```
 
 Configuration rules:
 
 - `count` must exactly match the number of channels;
 - indices must be consecutive from `1` through `count`;
-- every `channel_N` must have `key_N`, `require_registered_channel_N`, and
-  `required_modes_N` entries using the same index;
+- every `channel_N` must have `key_N`, `require_registered_channel_N`,
+  `required_modes_N`, and `store_history_N` entries using the same index;
 - write only the mode letters in `required_modes_N`, without `+`;
 - never store the NickServ password in this file;
 - update both sections when `primary` and `backup` should join the same
   channels.
+
+`store_history_N = true` enables the local log for that channel; `false` keeps
+only the bounded in-memory window for the current game session. Start new
+channels with `false`. When `primary` and `backup` are fallback connections to
+the same network, set `history_namespace = hybridirc` in both
+`[profile_*_default]` sections so they share one channel log. The global
+`history_window_messages` (50–1000) and `store_private_history` settings live
+under `[general_default]`. See [Local history](../README_EN.md#local-history)
+for the storage layout and paging behaviour.
 
 This file defines the settings shipped with the addon, but it does not overwrite
 user profiles on every launch. The working copy is stored at:
