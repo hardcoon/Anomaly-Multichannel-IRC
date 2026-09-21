@@ -117,6 +117,21 @@ local NICK_COLORS = {
 }
 local MENTION_COLOR = GetARGB(255, 235, 190, 85)
 local RIGHT_BUTTON_HINT_DELAY_MS = 500
+local SCROLL_EDGE_ZONE_RATIO = 0.10
+local MIN_SCROLL_EDGE_ZONE = 8
+
+local function scroll_edge_state(view, minimum, maximum, current)
+    -- CUIScrollView exposes the scrollbar's full range as maximum, but the
+    -- native scrollbar clamps its actual position to max - page_size + 1.
+    -- The page size is the scroll view height and is not exported to Lua.
+    local page_size = math.max(1, math.floor(view:GetHeight()))
+    local reachable_maximum = math.max(minimum, maximum - page_size + 1)
+    local edge_zone = math.max(MIN_SCROLL_EDGE_ZONE,
+        math.floor(page_size * SCROLL_EDGE_ZONE_RATIO + 0.5))
+    return current <= minimum + edge_zone,
+        current >= reachable_maximum - edge_zone,
+        reachable_maximum
+end
 
 local function truncate_utf8(value, max_characters)
     value = tostring(value or "")
@@ -1032,17 +1047,18 @@ function pf_irc_chat_tab:PollHistoryPaging(state)
             self.messages:GetCurrentScrollPos()
     end)
     if not ok then return end
-    local at_bottom = maximum <= minimum or current >= maximum - 4
+    local at_top, at_bottom, reachable_maximum =
+        scroll_edge_state(self.messages, minimum, maximum, current)
     if pf_irc_chat.set_history_follow_latest then
         pf_irc_chat.set_history_follow_latest(state.active_conversation, at_bottom)
     end
-    if maximum <= minimum then
+    if reachable_maximum <= minimum then
         self.history_edge_direction = nil
         return
     end
     local direction = nil
-    if state.history_has_older and current <= minimum + 2 then direction = "older"
-    elseif state.history_has_newer and current >= maximum - 2 then direction = "newer" end
+    if state.history_has_older and at_top then direction = "older"
+    elseif state.history_has_newer and at_bottom then direction = "newer" end
     if not direction then
         self.history_edge_direction = nil
         self.history_edge_conversation = state.active_conversation
@@ -1467,9 +1483,11 @@ function pf_irc_chat_tab:ShowMessageView(conversation_key, messages, signature)
     end
 
     local same_view = self.active_message_view == key
+    local old_minimum = self.messages:GetMinScrollPos()
     local old_position = self.messages:GetCurrentScrollPos()
     local old_maximum = self.messages:GetMaxScrollPos()
-    local was_at_bottom = old_position >= old_maximum - 4
+    local _, was_at_bottom = scroll_edge_state(
+        self.messages, old_minimum, old_maximum, old_position)
     local paging_anchor = self.history_scroll_anchor and
         self.history_scroll_anchor.conversation == key
     self.messages:Clear()
