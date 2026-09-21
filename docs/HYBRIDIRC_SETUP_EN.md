@@ -175,7 +175,7 @@ channel_2 = #anomaly-main-en
 key_2 = SECOND_CHANNEL_KEY
 require_registered_channel_2 = true
 required_modes_2 = knst
-store_history_2 = false
+store_history_2 = true
 
 channel_3 = #anomaly-my-community
 key_3 = MY_CHANNEL_KEY

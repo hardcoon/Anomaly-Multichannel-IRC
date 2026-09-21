@@ -29,10 +29,10 @@ for _, name in ipairs({ "primary", "backup" }) do
     assert(profile.channels[1].name == "#anomaly-main-cis")
     assert(profile.channels[1].store_history == true)
     assert(profile.channels[2].name == "#anomaly-main-en")
-    assert(profile.channels[2].store_history == false)
+    assert(profile.channels[2].store_history == true)
 end
 assert(channel_history_referenced("hybridirc", "#ANOMALY-MAIN-CIS"))
-assert(not channel_history_referenced("hybridirc", "#anomaly-main-en"))
+assert(channel_history_referenced("hybridirc", "#anomaly-main-en"))
 
 assert(save_profile("custom", {
     address = "irc.example.test", port = 6697, tls = true, encoding = "utf-8", nick = "",
