@@ -1061,7 +1061,9 @@ local function handle_event(fields)
         -- warnings into an invisible channel:<our-nick> object. Mirror normal
         -- IRC clients instead: channel notices stay in their channel, while
         -- notices addressed directly to us open a service/private dialog.
-        if target and is_irc_channel_target(target) then
+        if irc_casefold(nick) == "chanserv" then
+            add_private_message(nick, identity, text, false)
+        elseif target and is_irc_channel_target(target) then
             add_message("system", nick, identity, text, false, target)
         else
             add_private_message(nick, identity, text, false)

@@ -207,6 +207,18 @@ update()
 assert(select_conversation(channel_key("#stored-two")))
 assert(get_messages()[#get_messages()].text == "Channel maintenance notice.")
 
+-- ChanServ's welcome NOTICE is addressed to a channel by the server, but the
+-- UI deliberately keeps all ChanServ traffic in its service dialog.
+events = { { "NOTICE", "#stored-two", "ChanServ", "host:chanserv",
+    "Welcome to the channel.", } }
+update()
+local chanserv_key = nil
+for _, conversation in ipairs(get_conversations()) do
+    if conversation.nick == "ChanServ" then chanserv_key = conversation.key end
+end
+assert(chanserv_key and select_conversation(chanserv_key))
+assert(get_messages()[#get_messages()].text == "Welcome to the channel.")
+
 assert(select_conversation(channel_key("#memory")))
 deliver("#memory", 1, 25)
 assert(#get_messages() == 25)
