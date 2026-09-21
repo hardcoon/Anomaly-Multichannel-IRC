@@ -1031,7 +1031,12 @@ function pf_irc_chat_tab:PollHistoryPaging(state)
         return self.messages:GetMinScrollPos(), self.messages:GetMaxScrollPos(),
             self.messages:GetCurrentScrollPos()
     end)
-    if not ok or maximum <= minimum then
+    if not ok then return end
+    local at_bottom = maximum <= minimum or current >= maximum - 4
+    if pf_irc_chat.set_history_follow_latest then
+        pf_irc_chat.set_history_follow_latest(state.active_conversation, at_bottom)
+    end
+    if maximum <= minimum then
         self.history_edge_direction = nil
         return
     end

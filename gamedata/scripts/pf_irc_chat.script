@@ -45,7 +45,9 @@ if type(runtime) ~= "table" then
         history_last_error = nil,
         history_namespace = nil,
         history_window_messages = 150,
-        store_private_history = true
+        store_private_history = true,
+        history_follow_conversation = nil,
+        history_follow_latest = false
     }
     rawset(_G, RUNTIME_KEY, runtime)
 end
@@ -61,6 +63,7 @@ if runtime.history_loading == nil then runtime.history_loading = false end
 if runtime.next_user_sync_ms == nil then runtime.next_user_sync_ms = 0 end
 if runtime.auto_login_pda_opened == nil then runtime.auto_login_pda_opened = false end
 if runtime.auto_login_attempted == nil then runtime.auto_login_attempted = false end
+if runtime.history_follow_latest == nil then runtime.history_follow_latest = false end
 
 local function trim(value)
     return (tostring(value or ""):gsub("^%s+", ""):gsub("%s+$", ""))
@@ -246,6 +249,7 @@ end
 
 local initialize_history = nil
 local load_initial_history = nil
+local restore_latest_history = nil
 local persist_message = nil
 local persist_metadata = nil
 
@@ -337,14 +341,23 @@ local function add_message(kind, nick, identity, text, own, channel_name)
     }
     local browsing_old = channel.history_initialized == true and channel.history_has_newer == true
     local stored = persist_message and persist_message(channel, message) or false
-    if not stored or (channel.history_initialized == true and not browsing_old) then
+    local restored_latest = false
+    if stored and browsing_old and runtime.history_follow_latest == true and
+        runtime.history_follow_conversation == channel.key and restore_latest_history then
+        restored_latest = restore_latest_history(channel) == true
+    end
+    if restored_latest then
+        -- read_latest() already includes the message that was just appended.
+    elseif not stored or channel.history_initialized ~= true or not browsing_old then
         table.insert(channel.messages, message)
         trim_message_window(channel, true)
     elseif browsing_old then
         channel.history_has_newer = true
     end
+    local still_browsing_old = browsing_old and not restored_latest
+    if restored_latest and runtime.active_conversation == channel.key then channel.unread = 0 end
     if not own and kind == "chat" and not replay_message and
-        (runtime.active_conversation ~= channel.key or browsing_old) then
+        (runtime.active_conversation ~= channel.key or still_browsing_old) then
         channel.unread = math.min(99, (tonumber(channel.unread) or 0) + 1)
     end
     channel.last_preview = kind == "chat" and trim(text):gsub("%s+", " ") or channel.last_preview
@@ -427,14 +440,24 @@ local function add_private_message(nick, identity, text, own)
     }
     local browsing_old = dialog.history_initialized == true and dialog.history_has_newer == true
     local stored = persist_message and persist_message(dialog, message) or false
-    if not stored or (dialog.history_initialized == true and not browsing_old) then
+    local restored_latest = false
+    if stored and browsing_old and runtime.history_follow_latest == true and
+        runtime.history_follow_conversation == dialog.key and restore_latest_history then
+        restored_latest = restore_latest_history(dialog) == true
+    end
+    if restored_latest then
+        -- read_latest() already includes the message that was just appended.
+    elseif not stored or dialog.history_initialized ~= true or not browsing_old then
         table.insert(dialog.messages, message)
         trim_message_window(dialog, true)
     elseif browsing_old then
         dialog.history_has_newer = true
     end
-    if not own and (runtime.active_conversation ~= dialog.key or runtime.presence == "away" or
-        browsing_old) then
+    local still_browsing_old = browsing_old and not restored_latest
+    if restored_latest and runtime.active_conversation == dialog.key then dialog.unread = 0 end
+    if not own and not restored_latest and
+        (runtime.active_conversation ~= dialog.key or runtime.presence == "away" or
+            still_browsing_old) then
         dialog.unread = math.min(99, (tonumber(dialog.unread) or 0) + 1)
     end
     dialog.last_preview = trim(text):gsub("%s+", " ")
@@ -588,6 +611,27 @@ load_initial_history = function(conversation)
         conversation.history_error = error_code
         runtime.history_last_error = error_code
         return false, error_code
+    end
+    conversation.messages = messages
+    conversation.history_start_offset = page.start_offset
+    conversation.history_end_offset = page.end_offset
+    conversation.history_has_older = page.has_older == true
+    conversation.history_has_newer = false
+    conversation.history_initialized = true
+    conversation.history_error = nil
+    return true
+end
+
+restore_latest_history = function(conversation)
+    if not conversation_history_enabled(conversation) then return false end
+    local entry = ensure_history_entry(conversation)
+    if not entry then return false end
+    local messages, page, error_code = pf_irc_chat_history.read_latest(
+        entry, HISTORY_PAGE_MESSAGES)
+    if not messages then
+        conversation.history_error = error_code
+        runtime.history_last_error = error_code
+        return false
     end
     conversation.messages = messages
     conversation.history_start_offset = page.start_offset
@@ -768,6 +812,14 @@ function load_message_page(direction)
     end
     touch()
     return true, nil, #messages
+end
+
+function set_history_follow_latest(conversation_key, enabled)
+    conversation_key = tostring(conversation_key or "")
+    if conversation_key ~= runtime.active_conversation then return false end
+    runtime.history_follow_conversation = conversation_key
+    runtime.history_follow_latest = enabled == true
+    return true
 end
 
 local function set_status(status, detail)
@@ -1317,6 +1369,8 @@ function authorize(nick)
     runtime.presence_dirty = true
     sync_channels_from_profile()
     runtime.active_conversation = runtime.channel_order[1] or "channel:none"
+    runtime.history_follow_conversation = runtime.active_conversation
+    runtime.history_follow_latest = false
     bind_channel_aliases(active_channel())
     set_status("authorizing", "")
     return connect_current_profile()
@@ -1380,6 +1434,8 @@ function disconnect()
     runtime.resume_probe_until_ms = 0
     runtime.restoring_session = false
     runtime.active_conversation = runtime.channel_order[1] or "channel:none"
+    runtime.history_follow_conversation = runtime.active_conversation
+    runtime.history_follow_latest = false
     bind_channel_aliases(active_channel())
     stop_transport(true)
     set_status("stopped", "")
@@ -1428,8 +1484,11 @@ function open_query(nick, identity)
     if not dialog then return false, "nick_invalid" end
     dialog.closed = false
     runtime.active_conversation = dialog.key
+    runtime.history_follow_conversation = dialog.key
+    runtime.history_follow_latest = false
     dialog.unread = 0
     load_initial_history(dialog)
+    if dialog.history_has_newer then restore_latest_history(dialog) end
     persist_metadata(dialog)
     touch()
     return true
@@ -1440,8 +1499,11 @@ function select_conversation(key)
     local channel = runtime.channels[key]
     if channel then
         runtime.active_conversation = key
+        runtime.history_follow_conversation = key
+        runtime.history_follow_latest = false
         channel.unread = 0
         load_initial_history(channel)
+        if channel.history_has_newer then restore_latest_history(channel) end
         persist_metadata(channel)
         bind_channel_aliases(channel)
         touch()
@@ -1450,8 +1512,11 @@ function select_conversation(key)
     local dialog = runtime.private_dialogs[key]
     if not dialog or dialog.closed == true then return false, "private_dialog_missing" end
     runtime.active_conversation = key
+    runtime.history_follow_conversation = key
+    runtime.history_follow_latest = false
     dialog.unread = 0
     load_initial_history(dialog)
+    if dialog.history_has_newer then restore_latest_history(dialog) end
     persist_metadata(dialog)
     touch()
     return true
@@ -1989,12 +2054,13 @@ function get_conversations()
     for _, key in ipairs(runtime.channel_order) do
         local channel = runtime.channels[key]
         if channel then
-            local preview = last_chat_text(channel.messages)
+            local preview = tostring(channel.last_preview or "")
+            if preview == "" then preview = last_chat_text(channel.messages) end
             table.insert(result, {
                 key = channel.key,
                 nick = channel.name,
                 channel = channel.name,
-                last_message = preview ~= "" and preview or tostring(channel.last_preview or ""),
+                last_message = preview,
                 unread = tonumber(channel.unread) or 0,
                 active = runtime.active_conversation == channel.key,
                 public = true,
@@ -2008,12 +2074,13 @@ function get_conversations()
     for _, key in ipairs(runtime.private_order) do
         local dialog = runtime.private_dialogs[key]
         if dialog and dialog.closed ~= true then
-            local preview = last_chat_text(dialog.messages)
+            local preview = tostring(dialog.last_preview or "")
+            if preview == "" then preview = last_chat_text(dialog.messages) end
             table.insert(result, {
                 key = key,
                 nick = dialog.nick,
                 identity = dialog.identity,
-                last_message = preview ~= "" and preview or tostring(dialog.last_preview or ""),
+                last_message = preview,
                 unread = tonumber(dialog.unread) or 0,
                 active = runtime.active_conversation == key,
                 public = false

@@ -36,6 +36,8 @@ local profile = {
     channels = {
         { name = "#stored", key = "", require_registered_channel = false,
             required_modes = "", store_history = true },
+        { name = "#stored-two", key = "", require_registered_channel = false,
+            required_modes = "", store_history = true },
         { name = "#memory", key = "", require_registered_channel = false,
             required_modes = "", store_history = false }
     }
@@ -50,7 +52,10 @@ pf_irc_chat_config = {
     get_history_options = function()
         return { history_window_messages = 150, store_private_history = true }
     end,
-    channel_history_referenced = function(_, name) return name:lower() == "#stored" end,
+    channel_history_referenced = function(_, name)
+        name = name:lower()
+        return name == "#stored" or name == "#stored-two"
+    end,
     is_muted = function() return false end,
     get_notification_settings = function()
         return { notify_public_messages = false, sound_public_messages = false,
@@ -108,6 +113,15 @@ local function deliver(channel, first, last)
     end
 end
 
+local function deliver_private(first, last)
+    events = {}
+    for number = first, last do
+        events[#events + 1] = { "PRIVATE_MESSAGE", "Peer", "install:peer",
+            "private-" .. number, "false" }
+        if #events == 64 or number == last then update() events = {} end
+    end
+end
+
 load_runtime()
 assert(authorize("Tester"))
 deliver("#stored", 1, 200)
@@ -141,17 +155,50 @@ update()
 assert(get_messages()[#get_messages()].text == "message-151")
 assert(get_state().history_has_newer == true)
 
+-- Switching away and back always opens the current tail instead of leaving a
+-- channel stranded on an obsolete in-memory page.
+assert(select_conversation(channel_key("#memory")))
+assert(select_conversation(channel_key("#stored")))
+assert(get_messages()[#get_messages()].text == "message-202")
+assert(get_state().history_has_newer == false)
+for _ = 1, 3 do assert(load_message_page("older")) end
+assert(get_state().history_has_newer == true)
+
+-- A message received while the native scrollbar is at the lower edge must
+-- recover the current tail immediately. If the scrollbar is not at the edge,
+-- the old page remains stable as tested by message-202 above.
+assert(set_history_follow_latest(channel_key("#stored"), true))
+deliver("#stored", 203, 203)
+assert(get_messages()[#get_messages()].text == "message-203")
+assert(get_state().history_has_newer == false)
+for _, conversation in ipairs(get_conversations()) do
+    if conversation.nick == "#stored" then assert(conversation.unread == 0) end
+end
+
+-- Persistent channels that have not been opened yet still receive messages;
+-- their preview and first activation must not depend on reconnecting.
+events = { { "MESSAGE", "#stored-two", "Friend", "nick:friend",
+    "stored-two-one", "false" } }
+update()
+local stored_two_preview = nil
+for _, conversation in ipairs(get_conversations()) do
+    if conversation.nick == "#stored-two" then stored_two_preview = conversation.last_message end
+end
+assert(stored_two_preview == "stored-two-one")
+assert(select_conversation(channel_key("#stored-two")))
+assert(#get_messages() == 1 and get_messages()[1].text == "stored-two-one")
+
 assert(select_conversation(channel_key("#memory")))
 deliver("#memory", 1, 25)
 assert(#get_messages() == 25)
 assert(pf_irc_chat_history.get_entry("channel", channel_key("#memory")) == nil)
 
-events = { { "PRIVATE_MESSAGE", "Peer", "install:peer", "private-one", "false" } }
-update()
+deliver_private(1, 202)
 local private_entry = pf_irc_chat_history.get_entry("private", "identity:install:peer")
 assert(private_entry and pf_irc_chat_history.get_log_path(private_entry))
 
 load_runtime()
+assert(authorize("Tester"))
 local conversations = get_conversations()
 local memory_key, private_key_value = nil, nil
 for _, conversation in ipairs(conversations) do
@@ -160,6 +207,17 @@ for _, conversation in ipairs(conversations) do
 end
 assert(memory_key and select_conversation(memory_key) and #get_messages() == 0)
 assert(private_key_value and select_conversation(private_key_value))
-assert(#get_messages() == 1 and get_messages()[1].text == "private-one")
+assert(#get_messages() == 50 and get_messages()[50].text == "private-202")
+for _ = 1, 3 do assert(load_message_page("older")) end
+assert(get_state().history_has_newer == true)
+deliver_private(203, 203)
+assert(get_messages()[#get_messages()].text ~= "private-203")
+assert(set_history_follow_latest(private_key_value, true))
+deliver_private(204, 204)
+assert(get_messages()[#get_messages()].text == "private-204")
+assert(get_state().history_has_newer == false)
+for _, conversation in ipairs(get_conversations()) do
+    if conversation.nick == "Peer" then assert(conversation.unread == 0) end
+end
 
 print("runtime history tests passed")
