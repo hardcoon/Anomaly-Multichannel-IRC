@@ -1,5 +1,6 @@
 local addon = assert(arg[1], "addon path is required")
 local root = assert(arg[2], "temporary history root is required")
+PF_IRC_SQLITE_PATH = assert(arg[3], "sqlite3.dll path is required")
 local known_directories = {}
 
 package.preload.lfs = function()

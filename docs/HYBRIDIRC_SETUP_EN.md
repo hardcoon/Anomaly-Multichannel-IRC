@@ -195,11 +195,11 @@ Configuration rules:
 - update both sections when `primary` and `backup` should join the same
   channels.
 
-`store_history_N = true` enables the local log for that channel; `false` keeps
+`store_history_N = true` enables SQLite history for that channel; `false` keeps
 only the bounded in-memory window for the current game session. Start new
 channels with `false`. When `primary` and `backup` are fallback connections to
 the same network, set `history_namespace = hybridirc` in both
-`[profile_*_default]` sections so they share one channel log. The global
+`[profile_*_default]` sections so they share one database. The global
 `history_window_messages` (50–1000) and `store_private_history` settings live
 under `[general_default]`. See [Local history](../README_EN.md#local-history)
 for the storage layout and paging behaviour.

@@ -12,7 +12,8 @@ bridge is provided as `bin/pf_irc_bridge.exe`.
   [Russian](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_RU.md);
 - creating a protected channel and adding it to the addon profiles:
   [English](docs/HYBRIDIRC_SETUP_EN.md) |
-  [Russian](docs/HYBRIDIRC_SETUP_RU.md).
+  [Russian](docs/HYBRIDIRC_SETUP_RU.md);
+- [third-party notices](docs/THIRD_PARTY_NOTICES.md).
 
 ## Requirements
 
@@ -121,16 +122,17 @@ conversation notification settings, and history are stored in
 
 ## Local history
 
-History is paged and split into one append-only UTF-8 `.log` per channel or
-private conversation under
-`$app_data_root$/pf_irc_chat_multichannel/history/<history_namespace>`. Opening
-a conversation reads only its latest 50 messages; scrolling loads additional
-pages of 50. The UI retains at most `history_window_messages` messages at once
-(150 by default), so even a log tens of megabytes in size is never loaded in
-full. The old shared `history.txt` is ignored and is not migrated.
+History is stored in the SQLite database
+`$app_data_root$/pf_irc_chat_multichannel/history/<history_namespace>/history.sqlite3`.
+Channels and private conversations are separate records inside the database,
+so their messages never mix. Opening a conversation reads only its latest 50
+messages; scrolling loads additional pages of 50. The UI retains at most
+`history_window_messages` messages at once (150 by default), so even a database
+tens of megabytes in size is never loaded in full.
 
-Each namespace contains a compact `index.ltx` with no message bodies and
-separate conversation logs under the `channels` and `private` subdirectories.
+SQLite 3.53.4 is bundled as `bin/sqlite3.dll`; users do not need to install a
+server, driver, or separate application. Old `history.txt`, `index.ltx`, and
+`.log` histories are ignored and are not migrated.
 
 History settings are intentionally LTX-only and are not exposed in the PDA:
 
@@ -148,11 +150,15 @@ store_history_2 = true
 ```
 
 Profiles for the same IRC service can share a `history_namespace`; the bundled
-`primary` and `backup` profiles therefore use the same HybridIRC logs. A new
-profile defaults to a namespace matching its profile name. New and temporary
-channels do not store history by default. Disabling storage removes an
-unreferenced channel log, while disabling `store_private_history` removes all
-private logs.
+`primary` and `backup` profiles therefore use the same HybridIRC database. A
+new profile defaults to a namespace matching its profile name. New and
+temporary channels do not store history by default. Disabling storage removes
+messages for an unreferenced channel, while disabling `store_private_history`
+removes private conversations from every existing database.
+
+To clear a database manually, close the game and delete the namespace directory
+or its `history.sqlite3`, `history.sqlite3-wal`, and `history.sqlite3-shm` files.
+An empty database is created automatically on the next launch.
 
 ## Port details
 

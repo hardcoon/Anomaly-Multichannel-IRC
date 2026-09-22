@@ -658,6 +658,7 @@ initialize_history = function(force)
         tonumber(options.history_window_messages) or 150))
     local next_store_private = options.store_private_history ~= false
     if runtime.history_loaded and runtime.history_namespace == namespace and not force and
+        pf_irc_chat_history.current_namespace() == namespace and
         runtime.store_private_history == next_store_private then
         -- Script reloads preserve the process-owned runtime table. Refresh the
         -- inexpensive window option even when the namespace itself does not
