@@ -31,6 +31,18 @@ Run the queue regression tests:
 .\tools\test_pf_irc_bridge_queue.ps1
 ```
 
+Run participant-presence regression tests against the packaged executable:
+
+```powershell
+.\tools\test_pf_irc_bridge_presence.ps1
+```
+
+The tests use only a loopback IRC server and a separate named pipe. Repeated
+NAMES refreshes must keep confirmed Away states while WHOIS replies are pending.
+WHOIS presence is applied after numeric 318; a completed reply without 301
+confirms Online. Live AWAY notifications take priority over an older WHOIS result.
+Pending queries are discarded on reconnect, QUIT, nickname changes, and skipped users.
+
 Run the device identity and mute-key regression tests:
 
 ```powershell

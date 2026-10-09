@@ -15,6 +15,12 @@ namespace PfIrcBridge;
 
 internal sealed class IrcSession : IAsyncDisposable
 {
+	private sealed class WhoisPresence
+	{
+		public bool Away;
+		public bool LiveUpdated;
+	}
+
 	private readonly ConnectionProfile profile;
 
 	private readonly BridgeSettings settings;
@@ -40,6 +46,8 @@ internal sealed class IrcSession : IAsyncDisposable
 	private readonly LinkedList<string> whoisQueue = new LinkedList<string>();
 
 	private readonly HashSet<string> whoisPending = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+	private readonly Dictionary<string, WhoisPresence> whoisPresence = new Dictionary<string, WhoisPresence>(StringComparer.OrdinalIgnoreCase);
 
 	private Task? runTask;
 
@@ -540,6 +548,7 @@ internal sealed class IrcSession : IAsyncDisposable
 		participants.Clear();
 		whoisQueue.Clear();
 		whoisPending.Clear();
+		whoisPresence.Clear();
 		guardQueue.Clear();
 		activeGuardChannel = null;
 		ChannelRuntime[] array = ChannelSnapshot();
@@ -662,13 +671,15 @@ internal sealed class IrcSession : IAsyncDisposable
 				{
 					string value = whoisQueue.First.Value;
 					whoisQueue.RemoveFirst();
-					if (ParticipantIsVisible(value) && !value.Equals(currentNick, StringComparison.OrdinalIgnoreCase))
+					if (whoisPending.Contains(value) && ParticipantIsVisible(value) && !value.Equals(currentNick, StringComparison.OrdinalIgnoreCase))
 					{
+						// Track only an actually sent WHOIS, without resetting confirmed presence.
+						whoisPresence[value] = new WhoisPresence();
 						await SendRawAsync("WHOIS " + value, cancellationToken);
 					}
 					else
 					{
-						whoisPending.Remove(value);
+						ForgetWhois(value);
 					}
 					nextWhoisUtc = now.AddMilliseconds(1100.0);
 				}
@@ -893,7 +904,16 @@ internal sealed class IrcSession : IAsyncDisposable
 		}
 		if (message.Command == "301" && message.Parameters.Count >= 3)
 		{
-			GetOrCreateParticipant(message.Parameters[1]).Away = true;
+			// Keep partial WHOIS results out of NAMES snapshots until 318.
+			if (whoisPresence.TryGetValue(message.Parameters[1], out WhoisPresence pending))
+			{
+				pending.Away = true;
+			}
+			else if (participants.TryGetValue(message.Parameters[1], out Participant participant))
+			{
+				// A standalone 301 can also be a reply to a private message.
+				participant.Away = true;
+			}
 			return;
 		}
 		if (message.Command == "330" && message.Parameters.Count >= 3)
@@ -905,6 +925,12 @@ internal sealed class IrcSession : IAsyncDisposable
 		{
 			string text5 = message.Parameters[1];
 			whoisPending.Remove(text5);
+			if (whoisPresence.Remove(text5, out WhoisPresence completed) && !completed.LiveUpdated &&
+				participants.TryGetValue(text5, out Participant participant))
+			{
+				// A completed WHOIS without 301 confirms Online even without away-notify.
+				participant.Away = completed.Away;
+			}
 			await EmitUserEverywhereAsync(text5);
 			return;
 		}
@@ -923,6 +949,11 @@ internal sealed class IrcSession : IAsyncDisposable
 				away = 0;
 			}
 			orCreateParticipant3.Away = (byte)away != 0;
+			if (whoisPresence.TryGetValue(message.Nick, out WhoisPresence pending))
+			{
+				// A live notification is newer than the in-flight WHOIS result.
+				pending.LiveUpdated = true;
+			}
 			await EmitUserEverywhereAsync(message.Nick);
 			return;
 		}
@@ -987,6 +1018,7 @@ internal sealed class IrcSession : IAsyncDisposable
 				}
 			}
 			participants.Remove(message.Nick);
+			ForgetWhois(message.Nick);
 			return;
 		}
 		if (message.Command == "KICK" && message.Parameters.Count >= 2)
@@ -1037,7 +1069,7 @@ internal sealed class IrcSession : IAsyncDisposable
 					channelRuntime11.NamesSnapshot[newNick] = value3;
 				}
 			}
-			whoisPending.Remove(oldNick);
+			ForgetWhois(oldNick);
 			await emit(new string[5]
 			{
 				"NICK",
@@ -1334,7 +1366,7 @@ internal sealed class IrcSession : IAsyncDisposable
 	{
 		if (!string.IsNullOrWhiteSpace(nick) && !nick.Equals(currentNick, StringComparison.OrdinalIgnoreCase) && whoisPending.Add(nick))
 		{
-			GetOrCreateParticipant(nick).Away = false;
+			GetOrCreateParticipant(nick);
 			if (highPriority)
 			{
 				whoisQueue.AddFirst(nick);
@@ -1343,6 +1375,21 @@ internal sealed class IrcSession : IAsyncDisposable
 			{
 				whoisQueue.AddLast(nick);
 			}
+		}
+	}
+
+	private void ForgetWhois(string nick)
+	{
+		whoisPending.Remove(nick);
+		whoisPresence.Remove(nick);
+		for (LinkedListNode<string> node = whoisQueue.First; node != null;)
+		{
+			LinkedListNode<string> next = node.Next;
+			if (node.Value.Equals(nick, StringComparison.OrdinalIgnoreCase))
+			{
+				whoisQueue.Remove(node);
+			}
+			node = next;
 		}
 	}
 

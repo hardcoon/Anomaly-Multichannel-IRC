@@ -6,6 +6,27 @@ This addon is intended for Anomaly 1.5.3 and installation through Mod
 Organizer 2. Game resources are located in `gamedata`, while the external
 bridge is provided as `bin/pf_irc_bridge.exe`.
 
+## Current version and updating
+
+**[v0.2.1 + SQLite](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.1-sqlite)**
+from the `sqlite-history` branch includes bridge `1.2.5`. SQLite remains a
+separate addon component, not part of the network bridge.
+The [standard v0.2.1 release](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.1)
+with `.log` history remains on `main`; older releases remain available.
+Install only one variant; do not enable both in MO2 at the same time.
+
+Fixed participants briefly changing from Away to Online when opening the PDA
+or refreshing the participant list. Confirmed presence is retained until WHOIS
+completes, and live AWAY notifications take priority over delayed replies.
+This fix does not change the SQLite database, message backlog, client identity,
+or mute behavior.
+
+Fully close the game before replacing the addon files from the release archive,
+then start the game again. Keep your existing SQLite database. When switching
+from the standard variant, old `.log` files are not migrated into SQLite.
+An F9 reload does not replace the running bridge executable. Archive and bridge
+checksums are attached to the release as `SHA256SUMS.txt`.
+
 ## Documentation
 
 - registering a HybridIRC account: [English](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_EN.md) |
