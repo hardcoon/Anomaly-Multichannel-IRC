@@ -533,8 +533,10 @@ end
 
 local function message_from_statement(statement)
     local id = tonumber(sqlite.sqlite3_column_int64(statement, 0)) or 0
+    local kind = column_text(statement, 1)
     return {
-        kind = column_text(statement, 1),
+        kind = kind == "chat_operator" and "chat" or kind,
+        admin = kind == "chat_operator",
         nick = column_text(statement, 2),
         identity = column_text(statement, 3):lower(),
         text = column_text(statement, 4),
@@ -611,7 +613,8 @@ function append(entry, message)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
     ]], function(statement)
         return bind_integer(statement, 1, entry.id) and
-            bind_text(statement, 2, message.kind) and
+            bind_text(statement, 2, message.kind == "chat" and message.admin == true and
+                "chat_operator" or message.kind) and
             bind_text(statement, 3, message.nick) and
             bind_text(statement, 4, tostring(message.identity or ""):lower()) and
             bind_text(statement, 5, message.text) and

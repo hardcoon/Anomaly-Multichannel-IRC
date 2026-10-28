@@ -15,26 +15,62 @@
         <texture_e>ui_pf_irc_gear_e</texture_e><texture_h>ui_pf_irc_gear_h</texture_h>
         <texture_t>ui_pf_irc_gear_t</texture_t><texture_d>ui_pf_irc_gear_d</texture_d>
     </settings_button>
+    <language_ru x="48" y="150" width="22" height="32" irc_hint="pf_irc_language_hint"><text font="letterica16" align="c" vert_align="c">RU</text></language_ru>
+    <language_slash x="70" y="150" width="10" height="32"><text font="letterica16" align="c" vert_align="c" r="125" g="125" b="125">/</text></language_slash>
+    <language_en x="80" y="150" width="22" height="32" irc_hint="pf_irc_language_hint"><text font="letterica16" align="c" vert_align="c">EN</text></language_en>
+    <language_ru_hitbox x="48" y="150" width="22" height="32" irc_hint="pf_irc_language_hint"/>
+    <language_en_hitbox x="80" y="150" width="22" height="32" irc_hint="pf_irc_language_hint"/>
 
-    <login x="225" y="246" width="370" height="282">
-        <hint x="25" y="45" width="320" height="26"><text font="letterica16" align="c" r="185" g="185" b="185">pf_irc_login_hint</text></hint>
-        <nick x="35" y="96" width="300" height="31" max_symb_count="30" stretch="1">
-            <text font="letterica18" align="c" vert_align="c" color="ui_5"/><texture a="242" r="20" g="20" b="20">ui\ui_noise</texture>
+    <login x="225" y="246" width="370" height="334">
+        <hint x="65" y="49" width="240" height="24"><text font="letterica16" align="l" r="185" g="185" b="185">pf_irc_login_name</text></hint>
+        <nick_box x="65" y="67" width="240" height="31" stretch="1"><texture a="242" r="20" g="20" b="20">ui\ui_noise</texture></nick_box>
+        <nick_border x="65" y="67" width="240" height="31">
+            <auto_frameline x="0" y="0" width="240" height="1" vertical="0"><texture a="110" r="140" g="140" b="140">ui_pf_irc_line_horizontal</texture></auto_frameline>
+            <auto_frameline x="0" y="30" width="240" height="1" vertical="0"><texture a="110" r="140" g="140" b="140">ui_pf_irc_line_horizontal</texture></auto_frameline>
+            <auto_frameline x="0" y="1" width="1" height="29" vertical="1"><texture a="110" r="140" g="140" b="140">ui_pf_irc_line_vertical</texture></auto_frameline>
+            <auto_frameline x="239" y="1" width="1" height="29" vertical="1"><texture a="110" r="140" g="140" b="140">ui_pf_irc_line_vertical</texture></auto_frameline>
+        </nick_border>
+        <nick x="73" y="67" width="224" height="31" max_symb_count="30">
+            <text font="letterica18" align="l" vert_align="c" color="ui_5"/>
         </nick>
-        <nick_hitbox x="35" y="96" width="300" height="31"/>
-        <remember x="35" y="132" width="300" height="22"><text font="letterica16" align="c" r="135" g="150" b="155">pf_irc_login_remember</text></remember>
-        <authorize x="101" y="161" width="168" height="32" stretch="1">
-            <text font="letterica16" align="c" vert_align="c">pf_irc_authorize</text>
-            <texture_e>ui_pf_irc_authorize_e</texture_e><texture_h>ui_pf_irc_authorize_h</texture_h>
-            <texture_t>ui_pf_irc_authorize_t</texture_t><texture_d>ui_pf_irc_authorize_d</texture_d>
+        <nick_hitbox x="65" y="67" width="240" height="31"/>
+        <password_box x="65" y="113" width="240" height="31" stretch="1"><texture a="242" r="20" g="20" b="20">ui\ui_noise</texture></password_box>
+        <password_border x="65" y="113" width="240" height="31">
+            <auto_frameline x="0" y="0" width="240" height="1" vertical="0"><texture a="110" r="140" g="140" b="140">ui_pf_irc_line_horizontal</texture></auto_frameline>
+            <auto_frameline x="0" y="30" width="240" height="1" vertical="0"><texture a="110" r="140" g="140" b="140">ui_pf_irc_line_horizontal</texture></auto_frameline>
+            <auto_frameline x="0" y="1" width="1" height="29" vertical="1"><texture a="110" r="140" g="140" b="140">ui_pf_irc_line_vertical</texture></auto_frameline>
+            <auto_frameline x="239" y="1" width="1" height="29" vertical="1"><texture a="110" r="140" g="140" b="140">ui_pf_irc_line_vertical</texture></auto_frameline>
+        </password_border>
+        <password x="73" y="113" width="198" height="31"><text font="letterica18" align="l" vert_align="c" color="ui_5"/></password>
+        <password_hitbox x="65" y="113" width="210" height="31"/>
+        <password_eye x="278" y="115" width="22" height="28" stretch="1" irc_hint="pf_irc_show_password">
+            <texture_e>ui_pf_irc_eye_show_e</texture_e><texture_h>ui_pf_irc_eye_show_h</texture_h>
+            <texture_t>ui_pf_irc_eye_show_t</texture_t><texture_d>ui_pf_irc_eye_show_d</texture_d>
+        </password_eye>
+        <password_eye_hide x="278" y="115" width="22" height="28" stretch="1" irc_hint="pf_irc_hide_password">
+            <texture_e>ui_pf_irc_eye_hide_e</texture_e><texture_h>ui_pf_irc_eye_hide_h</texture_h>
+            <texture_t>ui_pf_irc_eye_hide_t</texture_t><texture_d>ui_pf_irc_eye_hide_d</texture_d>
+        </password_eye_hide>
+        <auto_login_label x="124" y="238" width="145" height="29"><text font="letterica16" align="l" vert_align="c" r="185" g="185" b="185">pf_irc_auto_login</text></auto_login_label>
+        <auto_login x="101" y="238.5" width="18" height="24" stretch="1" irc_hint="pf_irc_auto_login_hint"><texture>ui_pf_irc_checkbox</texture></auto_login>
+        <remember_password_label x="88" y="149" width="95" height="29"><text font="letterica16" align="l" vert_align="c" r="185" g="185" b="185">pf_irc_remember_password</text></remember_password_label>
+        <remember_password x="65" y="149.5" width="18" height="24" stretch="1" irc_hint="pf_irc_remember_password_hint"><texture>ui_pf_irc_checkbox</texture></remember_password>
+        <auto_login_label_hitbox x="119" y="238" width="150" height="29" irc_hint="pf_irc_auto_login_hint"/>
+        <remember_password_label_hitbox x="83" y="149" width="100" height="29" irc_hint="pf_irc_remember_password_hint"/>
+        <authorize x="95" y="195" width="180" height="32" stretch="1">
+            <text y="2" font="letterica16" align="c" vert_align="c">pf_irc_authorize</text>
+            <texture_e>ui_pf_irc_login_authorize_e</texture_e><texture_h>ui_pf_irc_login_authorize_h</texture_h>
+            <texture_t>ui_pf_irc_login_authorize_t</texture_t><texture_d>ui_pf_irc_login_authorize_d</texture_d>
         </authorize>
-        <auto_login_label x="137" y="198" width="210" height="29" hint="pf_irc_auto_login_hint"><text font="letterica16" align="l" vert_align="c" r="185" g="185" b="185">pf_irc_auto_login</text></auto_login_label>
-        <auto_login x="112" y="198.5" width="18" height="24" stretch="1" hint="pf_irc_auto_login_hint"><texture>ui_pf_irc_checkbox</texture></auto_login>
-        <result x="25" y="234" width="320" height="30"><text font="letterica16" complex_mode="1" align="c" r="225" g="105" b="75"/></result>
+        <registration x="187" y="149" width="118" height="29" irc_hint="pf_irc_registration_browser_hint">
+            <text font="letterica16" align="r" vert_align="c">pf_irc_registration</text>
+            <text_color><e r="185" g="185" b="185"/><h r="225" g="190" b="100"/><t r="205" g="146" b="41"/><d r="165" g="165" b="165"/></text_color>
+        </registration>
+        <result x="53" y="279" width="264" height="50"><text font="letterica16" complex_mode="1" align="c" r="225" g="105" b="75"/></result>
     </login>
 
     <chat x="0" y="0" width="1024" height="768">
-        <disconnect x="48" y="150" width="24" height="32" hint="pf_irc_disconnect_session_hint">
+        <disconnect x="48" y="150" width="24" height="32" irc_hint="pf_irc_disconnect_session_hint">
             <texture_e>ui_pf_irc_session_disconnect_e</texture_e><texture_h>ui_pf_irc_session_disconnect_h</texture_h>
             <texture_t>ui_pf_irc_session_disconnect_t</texture_t><texture_d>ui_pf_irc_session_disconnect_d</texture_d>
         </disconnect>
@@ -56,11 +92,15 @@
         </conversation_delete>
         <status_label x="78" y="166" width="112" height="24"><text font="letterica16" r="185" g="185" b="185">pf_irc_status_label</text></status_label>
         <status_value x="187" y="166" width="207" height="24"><text font="letterica16" r="220" g="170" b="65"/></status_value>
-        <actual_nick x="78" y="149" width="316" height="24"><text font="letterica16" r="165" g="175" b="180"/></actual_nick>
-        <topic x="404" y="176" width="340" height="24"><text font="letterica16" align="r" r="150" g="160" b="165"/></topic>
+        <actual_nick x="78" y="149" width="144" height="24"><text font="letterica16" r="165" g="175" b="180"/></actual_nick>
+        <topic x="232" y="149" width="410" height="24"><text font="letterica16" align="l" r="150" g="160" b="165"/></topic>
         <private_divider x="179" y="190" width="1" height="492" vertical="1"><texture a="95">ui_pf_irc_line_vertical</texture></private_divider>
         <users_divider x="645" y="190" width="1" height="492" vertical="1"><texture a="95">ui_pf_irc_line_vertical</texture></users_divider>
-        <input_divider x="179" y="640" width="466" height="1" vertical="0"><texture a="95">ui_pf_irc_line_horizontal</texture></input_divider>
+        <input_divider x="179" y="648" width="466" height="1" vertical="0"><texture a="95">ui_pf_irc_line_horizontal</texture></input_divider>
+        <input_emoji_divider x="210" y="649" width="1" height="32" vertical="1"><texture a="95">ui_pf_irc_line_vertical</texture></input_emoji_divider>
+        <input_layout_divider x="552" y="649" width="1" height="32" vertical="1"><texture a="95">ui_pf_irc_line_vertical</texture></input_layout_divider>
+        <input_send_divider x="583" y="649" width="1" height="32" vertical="1"><texture a="95">ui_pf_irc_line_vertical</texture></input_send_divider>
+        <input_commands_divider x="620" y="649" width="1" height="32" vertical="1"><texture a="95">ui_pf_irc_line_vertical</texture></input_commands_divider>
         <private_panel x="45" y="195" width="132" height="481"/>
         <private_caption x="48" y="202" width="126" height="25"><text font="letterica16" align="c" color="ui_5">pf_irc_dialogs</text></private_caption>
         <private_dialogs x="48" y="231" width="132" height="445" right_ident="2" vert_interval="1" always_show_scroll="0" scroll_profile="pf_irc_compact_dark"/>
@@ -69,29 +109,28 @@
         <user_panel x="646" y="195" width="131" height="481"/>
         <users_caption x="646" y="202" width="128" height="25"><text font="letterica16" align="c" color="ui_5"/></users_caption>
         <users x="646" y="231" width="134" height="445" right_ident="2" vert_interval="1" always_show_scroll="0" scroll_profile="pf_irc_compact_dark"/>
-        <!-- Transparent smile toggle: no button frame or filled background. -->
-        <emoji_toggle x="183" y="645" width="24" height="32">
-            <texture_e>ui_pf_irc_emoji_toggle_e</texture_e><texture_h>ui_pf_irc_emoji_toggle_h</texture_h>
-            <texture_t>ui_pf_irc_emoji_toggle_t</texture_t><texture_d>ui_pf_irc_emoji_toggle_d</texture_d>
+        <!-- Transparent controls at rest; native hover/press textures add a bevel. -->
+        <emoji_toggle x="180" y="649" width="30" height="32" stretch="1">
+            <texture_e>ui_pf_irc_composer_emoji_e</texture_e><texture_h>ui_pf_irc_composer_emoji_h</texture_h>
+            <texture_t>ui_pf_irc_composer_emoji_t</texture_t><texture_d>ui_pf_irc_composer_emoji_d</texture_d>
         </emoji_toggle>
-        <emoji_panel x="183" y="612" width="459" height="26"/>
-        <input x="211" y="645" width="315" height="32" max_symb_count="500" stretch="1">
+        <emoji_panel x="183" y="616" width="459" height="26"/>
+        <input x="211" y="649" width="341" height="32" max_symb_count="500" stretch="1">
             <text font="letterica18" vert_align="c" a="0" r="0" g="0" b="0"/><texture a="242" r="20" g="20" b="20">ui\ui_noise</texture>
         </input>
-        <input_hitbox x="211" y="645" width="315" height="32"/>
-        <input_layout_divider x="528" y="645" width="1" height="32" vertical="1"><texture a="95">ui_pf_irc_line_vertical</texture></input_layout_divider>
-        <layout x="530" y="647" width="28" height="28"><text font="letterica16" align="c" vert_align="c" r="205" g="146" b="41"/></layout>
-        <layout_hitbox x="530" y="647" width="28" height="28"/>
-        <layout_send_divider x="560" y="645" width="1" height="32" vertical="1"><texture a="95">ui_pf_irc_line_vertical</texture></layout_send_divider>
-        <send x="562" y="645" width="24" height="32" hint="pf_irc_enter">
-            <texture_e>ui_pf_irc_send_e</texture_e><texture_h>ui_pf_irc_send_h</texture_h>
-            <texture_t>ui_pf_irc_send_t</texture_t><texture_d>ui_pf_irc_send_d</texture_d>
+        <input_hitbox x="211" y="649" width="341" height="32"/>
+        <layout x="553" y="651" width="30" height="32"><text font="letterica18" align="c" vert_align="c" r="205" g="146" b="41"/></layout>
+        <layout_hitbox x="553" y="649" width="30" height="32" stretch="1">
+            <texture_e>ui_pf_irc_composer_layout_e</texture_e><texture_h>ui_pf_irc_composer_layout_h</texture_h>
+            <texture_t>ui_pf_irc_composer_layout_t</texture_t><texture_d>ui_pf_irc_composer_layout_d</texture_d>
+        </layout_hitbox>
+        <send x="584" y="649" width="36" height="32" stretch="1" irc_hint="pf_irc_enter">
+            <texture_e>ui_pf_irc_composer_send_e</texture_e><texture_h>ui_pf_irc_composer_send_h</texture_h>
+            <texture_t>ui_pf_irc_composer_send_t</texture_t><texture_d>ui_pf_irc_composer_send_d</texture_d>
         </send>
-        <send_commands_divider x="588" y="645" width="1" height="32" vertical="1"><texture a="95">ui_pf_irc_line_vertical</texture></send_commands_divider>
-        <commands x="590" y="645" width="52" height="32" stretch="1">
-            <text font="letterica16" align="c" vert_align="c">pf_irc_commands</text>
-            <texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h>
-            <texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d>
+        <commands x="621" y="649" width="24" height="32" stretch="1" irc_hint="pf_irc_commands">
+            <texture_e>ui_pf_irc_composer_commands_e</texture_e><texture_h>ui_pf_irc_composer_commands_h</texture_h>
+            <texture_t>ui_pf_irc_composer_commands_t</texture_t><texture_d>ui_pf_irc_composer_commands_d</texture_d>
         </commands>
     </chat>
 
@@ -110,14 +149,15 @@
     <!-- Inline only: 0.75 aspect correction preserves square icons in 16:9. -->
     <emoji_inline x="0" y="0" width="10.5" height="14" stretch="1"/>
     <message_row x="0" y="0" width="424" height="38">
-        <time x="0" y="0" width="42" height="18"><text font="letterica16" vert_align="c" r="110" g="115" b="118"/></time>
+        <time x="0" y="0" width="42" height="18"><text font="letterica16" r="110" g="115" b="118"/></time>
         <mention x="24" y="0" width="20" height="18">
             <text font="letterica16" align="c" vert_align="c">@</text>
             <text_color><t r="230" g="170" b="70"/><d r="110" g="115" b="118"/><e r="165" g="170" b="170"/><h r="235" g="185" b="85"/></text_color>
         </mention>
-        <nick x="44" y="0" width="376" height="18"><text font="letterica16" vert_align="c" r="210" g="165" b="65"/></nick>
-        <body x="44" y="18" width="376" height="20"><text font="letterica16" complex_mode="1" vert_align="c" r="210" g="210" b="210"/></body>
-        <system_body x="44" y="0" width="376" height="22"><text font="letterica16" complex_mode="1" align="c" vert_align="c" r="190" g="195" b="192"/></system_body>
+        <nick x="44" y="0" width="376" height="18"><text font="letterica16" r="210" g="165" b="65"/></nick>
+        <administrator x="44" y="0" width="160" height="18"><text font="letterica16"/></administrator>
+        <body x="44" y="18" width="376" height="20"><text font="letterica16" complex_mode="1" r="210" g="210" b="210"/></body>
+        <system_body x="44" y="0" width="376" height="22"><text font="letterica16" complex_mode="1" align="l" r="190" g="195" b="192"/></system_body>
     </message_row>
     <user_row x="0" y="0" width="124" height="28">
         <presence x="4" y="10" width="6" height="8" stretch="1"><texture>ui_pf_irc_presence_dot</texture></presence>
@@ -148,17 +188,18 @@
         <select x="0" y="0" width="121" height="48"/>
     </dialog_row>
 
-    <settings_shade x="28" y="137" width="764" height="571" stretch="1"><texture a="205" r="8" g="11" b="11">ui\ui_noise</texture></settings_shade>
+    <settings_shade x="28" y="137" width="764" height="571" stretch="1"><texture a="255" r="32" g="32" b="32">ui_pf_irc_line_horizontal</texture></settings_shade>
     <settings x="40" y="143" width="739" height="549" stretch="1">
-        <texture a="255" r="23" g="28" b="28">ui\ui_noise</texture>
+        <texture a="0">ui\ui_noise</texture>
         <caption x="20" y="13" width="699" height="28"><text font="letterica18" align="c" color="ui_5">pf_irc_connection_settings</text></caption>
         <caption_line x="24" y="42" width="691" height="1" vertical="0"><texture a="125">ui_pf_irc_line_horizontal</texture></caption_line>
-        <tab_connection x="24" y="58" width="146" height="34" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_settings_tab_connection</text><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></tab_connection>
-        <tab_channels x="24" y="98" width="146" height="34" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_settings_tab_channels</text><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></tab_channels>
-        <tab_notifications x="24" y="138" width="146" height="34" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_settings_tab_notifications</text><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></tab_notifications>
+        <tab_connection x="24" y="58" width="146" height="34" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_settings_tab_connection</text><texture_e>ui_pf_irc_settings_button_e</texture_e><texture_h>ui_pf_irc_settings_button_h</texture_h><texture_t>ui_pf_irc_settings_button_t</texture_t><texture_d>ui_pf_irc_settings_button_d</texture_d></tab_connection>
+        <tab_channels x="24" y="98" width="146" height="34" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_settings_tab_channels</text><texture_e>ui_pf_irc_settings_button_e</texture_e><texture_h>ui_pf_irc_settings_button_h</texture_h><texture_t>ui_pf_irc_settings_button_t</texture_t><texture_d>ui_pf_irc_settings_button_d</texture_d></tab_channels>
+        <tab_notifications x="24" y="138" width="146" height="34" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_settings_tab_notifications</text><texture_e>ui_pf_irc_settings_button_e</texture_e><texture_h>ui_pf_irc_settings_button_h</texture_h><texture_t>ui_pf_irc_settings_button_t</texture_t><texture_d>ui_pf_irc_settings_button_d</texture_d></tab_notifications>
+        <tab_display x="24" y="178" width="146" height="34" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_settings_tab_display</text><texture_e>ui_pf_irc_settings_button_e</texture_e><texture_h>ui_pf_irc_settings_button_h</texture_h><texture_t>ui_pf_irc_settings_button_t</texture_t><texture_d>ui_pf_irc_settings_button_d</texture_d></tab_display>
         <nav_divider x="181" y="58" width="1" height="408" vertical="1"><texture a="105">ui_pf_irc_line_vertical</texture></nav_divider>
         <connection_panel x="192" y="58" width="523" height="408" stretch="1">
-            <texture a="82" r="15" g="19" b="19">ui\ui_noise</texture>
+            <texture a="0">ui\ui_noise</texture>
             <auto_frameline x="0" y="0" width="523" height="1" vertical="0"><texture a="105">ui_pf_irc_line_horizontal</texture></auto_frameline>
             <auto_frameline x="0" y="407" width="523" height="1" vertical="0"><texture a="105">ui_pf_irc_line_horizontal</texture></auto_frameline>
             <auto_frameline x="0" y="1" width="1" height="406" vertical="1"><texture a="105">ui_pf_irc_line_vertical</texture></auto_frameline>
@@ -166,8 +207,8 @@
         </connection_panel>
         <profile_label x="204" y="83" width="112" height="27"><text font="letterica16" align="r" vert_align="c">pf_irc_profile</text></profile_label>
         <profile x="328" y="83" width="220" height="27" max_symb_count="32" stretch="1"><text font="letterica16" vert_align="c" color="ui_5"/><texture a="215" r="24" g="32" b="29">ui\ui_noise</texture></profile><profile_hitbox x="328" y="83" width="220" height="27"/>
-        <profile_list_toggle x="556" y="83" width="84" height="27" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_profiles</text><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></profile_list_toggle>
-        <profile_delete x="648" y="83" width="62" height="27" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_delete</text><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></profile_delete>
+        <profile_list_toggle x="556" y="83" width="84" height="27" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_profiles</text><texture_e>ui_pf_irc_settings_small_e</texture_e><texture_h>ui_pf_irc_settings_small_h</texture_h><texture_t>ui_pf_irc_settings_small_t</texture_t><texture_d>ui_pf_irc_settings_small_d</texture_d></profile_list_toggle>
+        <profile_delete x="648" y="83" width="62" height="27" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_delete</text><texture_e>ui_pf_irc_settings_tiny_e</texture_e><texture_h>ui_pf_irc_settings_tiny_h</texture_h><texture_t>ui_pf_irc_settings_tiny_t</texture_t><texture_d>ui_pf_irc_settings_tiny_d</texture_d></profile_delete>
         <address_label x="204" y="128" width="112" height="27"><text font="letterica16" align="r" vert_align="c">pf_irc_address</text></address_label>
         <address x="328" y="128" width="382" height="27" max_symb_count="253" stretch="1"><text font="letterica16" vert_align="c" color="ui_5"/><texture a="215" r="24" g="32" b="29">ui\ui_noise</texture></address><address_hitbox x="328" y="128" width="382" height="27"/>
         <port_label x="204" y="173" width="112" height="27"><text font="letterica16" align="r" vert_align="c">pf_irc_port</text></port_label>
@@ -179,49 +220,62 @@
         <nick x="328" y="263" width="382" height="27" max_symb_count="30" stretch="1"><text font="letterica16" vert_align="c" color="ui_5"/><texture a="215" r="24" g="32" b="29">ui\ui_noise</texture></nick><nick_hitbox x="328" y="263" width="382" height="27"/>
         <note x="210" y="318" width="490" height="54"><text font="letterica16" complex_mode="1" align="c" r="155" g="160" b="160">pf_irc_settings_note</text></note>
 
-        <channel_panel x="192" y="58" width="523" height="408" stretch="1"><texture a="82" r="15" g="19" b="19">ui\ui_noise</texture></channel_panel>
+        <channel_panel x="192" y="58" width="523" height="408" stretch="1"><texture a="0">ui\ui_noise</texture></channel_panel>
         <channels_caption x="204" y="78" width="178" height="27"><text font="letterica16" align="c" vert_align="c">pf_irc_channels_in_profile</text></channels_caption>
         <channels_list x="204" y="108" width="178" height="248" item_height="27" can_select="1" always_show_scroll="0" scroll_profile="pf_irc_compact"><font font="letterica16"/></channels_list>
-        <channel_add x="204" y="368" width="84" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_channel_add</text><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></channel_add>
-        <channel_delete x="298" y="368" width="84" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_delete</text><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></channel_delete>
+        <channel_add x="204" y="368" width="84" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_channel_add</text><texture_e>ui_pf_irc_settings_small_e</texture_e><texture_h>ui_pf_irc_settings_small_h</texture_h><texture_t>ui_pf_irc_settings_small_t</texture_t><texture_d>ui_pf_irc_settings_small_d</texture_d></channel_add>
+        <channel_delete x="298" y="368" width="84" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_delete</text><texture_e>ui_pf_irc_settings_small_e</texture_e><texture_h>ui_pf_irc_settings_small_h</texture_h><texture_t>ui_pf_irc_settings_small_t</texture_t><texture_d>ui_pf_irc_settings_small_d</texture_d></channel_delete>
         <channel_label x="394" y="108" width="104" height="27"><text font="letterica16" align="r" vert_align="c">pf_irc_channel</text></channel_label>
         <channel x="510" y="108" width="142" height="27" max_symb_count="64" stretch="1"><text font="letterica16" vert_align="c" color="ui_5"/><texture a="215" r="24" g="32" b="29">ui\ui_noise</texture></channel>
         <channel_mask x="510" y="108" width="142" height="27" stretch="1"><text font="letterica16" vert_align="c" color="ui_5"/><texture a="215" r="24" g="32" b="29">ui\ui_noise</texture></channel_mask>
-        <channel_show x="664" y="107.5" width="18" height="24" stretch="1" hint="pf_irc_show_channel_hint"><texture>ui_pf_irc_checkbox</texture></channel_show>
-        <channel_show_label x="689" y="108" width="42" height="27" hint="pf_irc_show_channel_hint"><text font="letterica16" vert_align="c">pf_irc_show_value</text></channel_show_label>
+        <channel_show x="664" y="107.5" width="18" height="24" stretch="1" irc_hint="pf_irc_show_channel_hint"><texture>ui_pf_irc_checkbox</texture></channel_show>
+        <channel_show_label x="689" y="108" width="42" height="27" irc_hint="pf_irc_show_channel_hint"><text font="letterica16" vert_align="c">pf_irc_show_value</text></channel_show_label>
         <channel_hitbox x="510" y="108" width="142" height="27"/>
         <key_label x="394" y="153" width="104" height="27"><text font="letterica16" align="r" vert_align="c">pf_irc_key</text></key_label>
         <key x="510" y="153" width="142" height="27" max_symb_count="64" stretch="1"><text font="letterica16" vert_align="c" color="ui_5"/><texture a="215" r="24" g="32" b="29">ui\ui_noise</texture></key>
         <key_mask x="510" y="153" width="142" height="27" stretch="1"><text font="letterica16" vert_align="c" color="ui_5"/><texture a="215" r="24" g="32" b="29">ui\ui_noise</texture></key_mask>
-        <key_show x="664" y="152.5" width="18" height="24" stretch="1" hint="pf_irc_show_key_hint"><texture>ui_pf_irc_checkbox</texture></key_show>
-        <key_show_label x="689" y="153" width="42" height="27" hint="pf_irc_show_key_hint"><text font="letterica16" vert_align="c">pf_irc_show_value</text></key_show_label>
+        <key_show x="664" y="152.5" width="18" height="24" stretch="1" irc_hint="pf_irc_show_key_hint"><texture>ui_pf_irc_checkbox</texture></key_show>
+        <key_show_label x="689" y="153" width="42" height="27" irc_hint="pf_irc_show_key_hint"><text font="letterica16" vert_align="c">pf_irc_show_value</text></key_show_label>
         <key_hitbox x="510" y="153" width="142" height="27"/>
         <guard_label x="394" y="198" width="258" height="27"><text font="letterica16" align="r" vert_align="c">pf_irc_registered_guard</text></guard_label><guard x="664" y="197.5" width="18" height="24" stretch="1"><texture>ui_pf_irc_checkbox</texture></guard>
         <modes_label x="394" y="243" width="104" height="27"><text font="letterica16" align="r" vert_align="c">pf_irc_required_modes</text></modes_label>
         <modes x="510" y="243" width="177" height="27" max_symb_count="20" stretch="1"><text font="letterica16" vert_align="c" color="ui_5"/><texture a="215" r="24" g="32" b="29">ui\ui_noise</texture></modes><modes_hitbox x="510" y="243" width="177" height="27"/>
         <channel_help x="400" y="300" width="300" height="82"><text font="letterica16" complex_mode="1" align="c" r="155" g="160" b="160">pf_irc_channels_help</text></channel_help>
 
-        <notifications_panel x="192" y="58" width="523" height="408" stretch="1"><texture a="82" r="15" g="19" b="19">ui\ui_noise</texture></notifications_panel>
+        <notifications_panel x="192" y="58" width="523" height="408" stretch="1"><texture a="0">ui\ui_noise</texture></notifications_panel>
         <!-- Two equal columns: channel notifications on the left, private/@
              notifications on the right. Keep the existing control IDs/callbacks. -->
-        <public_panel x="204" y="92" width="239" height="264" stretch="1"><texture a="80" r="14" g="18" b="18">ui\ui_noise</texture></public_panel>
-        <private_panel x="463" y="92" width="239" height="264" stretch="1"><texture a="80" r="14" g="18" b="18">ui\ui_noise</texture></private_panel>
+        <public_panel x="204" y="92" width="239" height="264" stretch="1"><texture a="0">ui\ui_noise</texture></public_panel>
+        <private_panel x="463" y="92" width="239" height="264" stretch="1"><texture a="0">ui\ui_noise</texture></private_panel>
         <public_notifications_caption x="216" y="105" width="215" height="27"><text font="letterica16" align="c" vert_align="c" r="195" g="190" b="170">pf_irc_settings_tab_channels</text></public_notifications_caption>
         <private_notifications_caption x="475" y="105" width="215" height="27"><text font="letterica16" align="c" vert_align="c" r="195" g="190" b="170">pf_irc_notifications_private</text></private_notifications_caption>
         <public_notify_label x="222" y="167" width="155" height="24"><text font="letterica16" align="l" vert_align="c">pf_irc_notifications_show</text></public_notify_label><public_notify x="405" y="165" width="18" height="24" stretch="1"><texture>ui_pf_irc_checkbox</texture></public_notify>
         <public_sound_label x="222" y="221" width="155" height="24"><text font="letterica16" align="l" vert_align="c">pf_irc_notifications_sound</text></public_sound_label><public_sound x="405" y="219" width="18" height="24" stretch="1"><texture>ui_pf_irc_checkbox</texture></public_sound>
         <private_notify_label x="481" y="167" width="155" height="24"><text font="letterica16" align="l" vert_align="c">pf_irc_notifications_show</text></private_notify_label><private_notify x="664" y="165" width="18" height="24" stretch="1"><texture>ui_pf_irc_checkbox</texture></private_notify>
         <private_sound_label x="481" y="221" width="155" height="24"><text font="letterica16" align="l" vert_align="c">pf_irc_notifications_sound</text></private_sound_label><private_sound x="664" y="219" width="18" height="24" stretch="1"><texture>ui_pf_irc_checkbox</texture></private_sound>
+        <display_panel x="192" y="58" width="523" height="408"/>
+        <display_caption x="204" y="78" width="498" height="27"><text font="letterica18" align="l" r="195" g="190" b="170">pf_irc_settings_tab_display</text></display_caption>
+        <show_join_messages x="204" y="119.5" width="18" height="24" stretch="1"><texture>ui_pf_irc_checkbox</texture></show_join_messages>
+        <show_join_messages_label x="236" y="120" width="466" height="27"><text font="letterica16" vert_align="c">pf_irc_show_join_messages</text></show_join_messages_label>
+        <show_leave_messages x="204" y="163.5" width="18" height="24" stretch="1"><texture>ui_pf_irc_checkbox</texture></show_leave_messages>
+        <show_leave_messages_label x="236" y="164" width="466" height="27"><text font="letterica16" vert_align="c">pf_irc_show_leave_messages</text></show_leave_messages_label>
+        <show_nick_changes x="204" y="207.5" width="18" height="24" stretch="1"><texture>ui_pf_irc_checkbox</texture></show_nick_changes>
+        <show_nick_changes_label x="236" y="208" width="466" height="27"><text font="letterica16" vert_align="c">pf_irc_show_nick_changes</text></show_nick_changes_label>
+        <compact_messages x="204" y="251.5" width="18" height="24" stretch="1"><texture>ui_pf_irc_checkbox</texture></compact_messages>
+        <compact_messages_label x="236" y="252" width="466" height="27"><text font="letterica16" vert_align="c">pf_irc_compact_messages</text></compact_messages_label>
+        <highlight_administrators x="204" y="295.5" width="18" height="24" stretch="1"><texture>ui_pf_irc_checkbox</texture></highlight_administrators>
+        <highlight_administrators_label x="236" y="296" width="466" height="27"><text font="letterica16" vert_align="c">pf_irc_highlight_administrators</text></highlight_administrators_label>
+        <display_note x="204" y="348" width="498" height="82"><text font="letterica16" complex_mode="1" align="l" r="155" g="160" b="160">pf_irc_display_note</text></display_note>
         <result x="212" y="477" width="503" height="22"><text font="letterica16" align="c" r="220" g="150" b="60"/></result>
-        <reset x="24" y="507" width="180" height="32" stretch="1" hint="pf_irc_reset_connection_hint"><text font="letterica16" align="c" vert_align="c">pf_irc_reset_connection</text><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></reset>
-        <save x="449" y="507" width="130" height="32" stretch="1"><text font="letterica16" align="c" vert_align="c"/><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></save>
-        <close x="587" y="507" width="128" height="32" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_close</text><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></close>
+        <reset x="24" y="507" width="180" height="32" stretch="1" irc_hint="pf_irc_reset_connection_hint"><text font="letterica16" align="c" vert_align="c">pf_irc_reset_connection</text><texture_e>ui_pf_irc_command_item_e</texture_e><texture_h>ui_pf_irc_command_item_h</texture_h><texture_t>ui_pf_irc_command_item_t</texture_t><texture_d>ui_pf_irc_command_item_d</texture_d></reset>
+        <save x="449" y="507" width="130" height="32" stretch="1"><text font="letterica16" align="c" vert_align="c"/><texture_e>ui_pf_irc_settings_button_e</texture_e><texture_h>ui_pf_irc_settings_button_h</texture_h><texture_t>ui_pf_irc_settings_button_t</texture_t><texture_d>ui_pf_irc_settings_button_d</texture_d></save>
+        <close x="587" y="507" width="128" height="32" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_close</text><texture_e>ui_pf_irc_settings_button_e</texture_e><texture_h>ui_pf_irc_settings_button_h</texture_h><texture_t>ui_pf_irc_settings_button_t</texture_t><texture_d>ui_pf_irc_settings_button_d</texture_d></close>
         <profile_popup x="328" y="112" width="382" height="180" stretch="1">
             <texture a="245" r="14" g="19" b="19">ui\ui_noise</texture>
-            <auto_frameline x="0" y="0" width="382" height="1" vertical="0"><texture a="165">ui_pf_irc_line_horizontal</texture></auto_frameline>
-            <auto_frameline x="0" y="179" width="382" height="1" vertical="0"><texture a="165">ui_pf_irc_line_horizontal</texture></auto_frameline>
-            <auto_frameline x="0" y="1" width="1" height="178" vertical="1"><texture a="165">ui_pf_irc_line_vertical</texture></auto_frameline>
-            <auto_frameline x="381" y="1" width="1" height="178" vertical="1"><texture a="165">ui_pf_irc_line_vertical</texture></auto_frameline>
+            <auto_frameline x="0" y="0" width="382" height="1" vertical="0"><texture a="95">ui_pf_irc_line_horizontal</texture></auto_frameline>
+            <auto_frameline x="0" y="179" width="382" height="1" vertical="0"><texture a="95">ui_pf_irc_line_horizontal</texture></auto_frameline>
+            <auto_frameline x="0" y="1" width="1" height="178" vertical="1"><texture a="95">ui_pf_irc_line_vertical</texture></auto_frameline>
+            <auto_frameline x="381" y="1" width="1" height="178" vertical="1"><texture a="95">ui_pf_irc_line_vertical</texture></auto_frameline>
             <list x="5" y="5" width="372" height="170" item_height="27" can_select="1" always_show_scroll="0" scroll_profile="pf_irc_compact">
                 <font font="letterica16"/>
             </list>
@@ -231,34 +285,34 @@
     <delete_conversation_shade x="28" y="137" width="764" height="571" stretch="1"><texture a="155" r="0" g="0" b="0">ui\ui_noise</texture></delete_conversation_shade>
     <delete_conversation_popup x="210" y="327" width="400" height="132" stretch="1">
         <texture a="255" r="23" g="28" b="28">ui\ui_noise</texture>
-        <top x="0" y="0" width="400" height="1" vertical="0"><texture a="165">ui_pf_irc_line_horizontal</texture></top>
-        <bottom x="0" y="131" width="400" height="1" vertical="0"><texture a="165">ui_pf_irc_line_horizontal</texture></bottom>
-        <left x="0" y="1" width="1" height="130" vertical="1"><texture a="165">ui_pf_irc_line_vertical</texture></left>
-        <right x="399" y="1" width="1" height="130" vertical="1"><texture a="165">ui_pf_irc_line_vertical</texture></right>
+        <top x="0" y="0" width="400" height="1" vertical="0"><texture a="95">ui_pf_irc_line_horizontal</texture></top>
+        <bottom x="0" y="131" width="400" height="1" vertical="0"><texture a="95">ui_pf_irc_line_horizontal</texture></bottom>
+        <left x="0" y="1" width="1" height="130" vertical="1"><texture a="95">ui_pf_irc_line_vertical</texture></left>
+        <right x="399" y="1" width="1" height="130" vertical="1"><texture a="95">ui_pf_irc_line_vertical</texture></right>
         <message x="18" y="17" width="364" height="48"><text font="letterica18" complex_mode="1" align="c" vert_align="c" color="ui_5"/></message>
-        <confirm x="58" y="84" width="130" height="32" stretch="1"><text font="letterica16" align="c" vert_align="c"/><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></confirm>
-        <cancel x="212" y="84" width="130" height="32" stretch="1"><text font="letterica16" align="c" vert_align="c"/><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></cancel>
+        <confirm x="58" y="84" width="130" height="32" stretch="1"><text font="letterica16" align="c" vert_align="c"/><texture_e>ui_pf_irc_settings_button_e</texture_e><texture_h>ui_pf_irc_settings_button_h</texture_h><texture_t>ui_pf_irc_settings_button_t</texture_t><texture_d>ui_pf_irc_settings_button_d</texture_d></confirm>
+        <cancel x="212" y="84" width="130" height="32" stretch="1"><text font="letterica16" align="c" vert_align="c"/><texture_e>ui_pf_irc_settings_button_e</texture_e><texture_h>ui_pf_irc_settings_button_h</texture_h><texture_t>ui_pf_irc_settings_button_t</texture_t><texture_d>ui_pf_irc_settings_button_d</texture_d></cancel>
     </delete_conversation_popup>
 
-    <command_popup x="457" y="443" width="185" height="194" stretch="1">
+    <command_popup x="460" y="447" width="185" height="194" stretch="1">
         <texture a="235" r="16" g="22" b="23">ui\ui_noise</texture>
         <clear x="3" y="163" width="179" height="28" stretch="1">
             <text font="letterica16" align="c" vert_align="c">pf_irc_command_clear</text>
-            <texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d>
+            <texture_e>ui_pf_irc_command_item_e</texture_e><texture_h>ui_pf_irc_command_item_h</texture_h><texture_t>ui_pf_irc_command_item_t</texture_t><texture_d>ui_pf_irc_command_item_d</texture_d>
         </clear>
-        <query x="3" y="131" width="179" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_command_query</text><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></query>
-        <mute x="3" y="99" width="179" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_command_mute</text><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></mute>
-        <unmute x="3" y="67" width="179" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_command_unmute</text><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></unmute>
-        <close x="3" y="35" width="179" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_command_close</text><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></close>
-        <channel x="3" y="3" width="179" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_command_channel</text><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></channel>
+        <query x="3" y="131" width="179" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_command_query</text><texture_e>ui_pf_irc_command_item_e</texture_e><texture_h>ui_pf_irc_command_item_h</texture_h><texture_t>ui_pf_irc_command_item_t</texture_t><texture_d>ui_pf_irc_command_item_d</texture_d></query>
+        <mute x="3" y="99" width="179" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_command_mute</text><texture_e>ui_pf_irc_command_item_e</texture_e><texture_h>ui_pf_irc_command_item_h</texture_h><texture_t>ui_pf_irc_command_item_t</texture_t><texture_d>ui_pf_irc_command_item_d</texture_d></mute>
+        <unmute x="3" y="67" width="179" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_command_unmute</text><texture_e>ui_pf_irc_command_item_e</texture_e><texture_h>ui_pf_irc_command_item_h</texture_h><texture_t>ui_pf_irc_command_item_t</texture_t><texture_d>ui_pf_irc_command_item_d</texture_d></unmute>
+        <close x="3" y="35" width="179" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_command_close</text><texture_e>ui_pf_irc_command_item_e</texture_e><texture_h>ui_pf_irc_command_item_h</texture_h><texture_t>ui_pf_irc_command_item_t</texture_t><texture_d>ui_pf_irc_command_item_d</texture_d></close>
+        <channel x="3" y="3" width="179" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_command_channel</text><texture_e>ui_pf_irc_command_item_e</texture_e><texture_h>ui_pf_irc_command_item_h</texture_h><texture_t>ui_pf_irc_command_item_t</texture_t><texture_d>ui_pf_irc_command_item_d</texture_d></channel>
     </command_popup>
 
     <quick_channel_popup x="451" y="188" width="289" height="168" stretch="1">
         <texture a="245" r="14" g="19" b="19">ui\ui_noise</texture>
-        <auto_frameline x="0" y="0" width="289" height="1" vertical="0"><texture a="165">ui_pf_irc_line_horizontal</texture></auto_frameline>
-        <auto_frameline x="0" y="167" width="289" height="1" vertical="0"><texture a="165">ui_pf_irc_line_horizontal</texture></auto_frameline>
-        <auto_frameline x="0" y="1" width="1" height="166" vertical="1"><texture a="165">ui_pf_irc_line_vertical</texture></auto_frameline>
-        <auto_frameline x="288" y="1" width="1" height="166" vertical="1"><texture a="165">ui_pf_irc_line_vertical</texture></auto_frameline>
+        <auto_frameline x="0" y="0" width="289" height="1" vertical="0"><texture a="95">ui_pf_irc_line_horizontal</texture></auto_frameline>
+        <auto_frameline x="0" y="167" width="289" height="1" vertical="0"><texture a="95">ui_pf_irc_line_horizontal</texture></auto_frameline>
+        <auto_frameline x="0" y="1" width="1" height="166" vertical="1"><texture a="95">ui_pf_irc_line_vertical</texture></auto_frameline>
+        <auto_frameline x="288" y="1" width="1" height="166" vertical="1"><texture a="95">ui_pf_irc_line_vertical</texture></auto_frameline>
         <caption x="12" y="8" width="265" height="24"><text font="letterica16" align="c" vert_align="c" color="ui_5">pf_irc_quick_channel_title</text></caption>
         <channel_label x="10" y="40" width="88" height="27"><text font="letterica16" align="r" vert_align="c">pf_irc_quick_channel_name</text></channel_label>
         <channel x="106" y="40" width="169" height="27" max_symb_count="64" stretch="1"><text font="letterica16" vert_align="c" color="ui_5"/><texture a="215" r="24" g="32" b="29">ui\ui_noise</texture></channel>
@@ -267,7 +321,7 @@
         <key x="106" y="72" width="169" height="27" max_symb_count="64" stretch="1"><text font="letterica16" vert_align="c" color="ui_5"/><texture a="215" r="24" g="32" b="29">ui\ui_noise</texture></key>
         <key_hitbox x="106" y="72" width="169" height="27"/>
         <result x="12" y="102" width="265" height="21"><text font="letterica16" align="c" r="225" g="105" b="75"/></result>
-        <connect x="12" y="128" width="128" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_quick_channel_connect</text><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></connect>
-        <cancel x="149" y="128" width="128" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_close</text><texture_e>ui_pf_irc_pda_button_e</texture_e><texture_h>ui_pf_irc_pda_button_h</texture_h><texture_t>ui_pf_irc_pda_button_t</texture_t><texture_d>ui_pf_irc_pda_button_d</texture_d></cancel>
+        <connect x="12" y="128" width="128" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_quick_channel_connect</text><texture_e>ui_pf_irc_quick_button_e</texture_e><texture_h>ui_pf_irc_quick_button_h</texture_h><texture_t>ui_pf_irc_quick_button_t</texture_t><texture_d>ui_pf_irc_quick_button_d</texture_d></connect>
+        <cancel x="149" y="128" width="128" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_close</text><texture_e>ui_pf_irc_quick_button_e</texture_e><texture_h>ui_pf_irc_quick_button_h</texture_h><texture_t>ui_pf_irc_quick_button_t</texture_t><texture_d>ui_pf_irc_quick_button_d</texture_d></cancel>
     </quick_channel_popup>
 </w>

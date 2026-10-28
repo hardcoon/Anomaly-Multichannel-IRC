@@ -6,7 +6,7 @@
     <string id="pf_irc_login_remember"><text>The nickname is saved after a successful join</text></string>
     <string id="pf_irc_auto_login"><text>Automatic login</text></string>
     <string id="pf_irc_auto_login_hint"><text>Automatically connects to chat when the PDA is opened for the first time after loading the game.</text></string>
-    <string id="pf_irc_authorize"><text>Authorize</text></string>
+    <string id="pf_irc_authorize"><text>Sign in</text></string>
     <string id="pf_irc_close"><text>Close</text></string>
     <string id="pf_irc_disconnect_hint"><text>Disconnect from chat</text></string>
     <string id="pf_irc_settings_hint"><text>Connection settings</text></string>

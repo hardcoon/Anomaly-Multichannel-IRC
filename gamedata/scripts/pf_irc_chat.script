@@ -2,6 +2,10 @@ local HISTORY_PAGE_MESSAGES = 50
 local REPLAY_BURST_SILENCE_MS = 1500
 local MAX_PRIVATE_DIALOGS = 64
 local UPDATE_INTERVAL_MS = 100
+-- Transient credentials never enter runtime snapshots, profile serialization, or history.
+local login_password, login_mode, login_scope = "", "auto", nil
+local credential_request = 0
+local credential_replies = {}
 
 -- Network state is process-owned by pf_irc_bridge.exe and never serialized into
 -- a game save. Conversation history is stored separately under $app_data_root$
@@ -334,8 +338,11 @@ local function add_message(kind, nick, identity, text, own, channel_name)
         -- Extend the short quiet period while that burst is still arriving.
         channel.replay_silent_until_ms = now + REPLAY_BURST_SILENCE_MS
     end
+    local sender_key = trim(nick):lower()
+    local sender = (channel.user_snapshot and channel.user_snapshot[sender_key]) or channel.users[sender_key]
     local message = {
         kind = kind,
+        admin = kind == "chat" and sender ~= nil and sender.prefix == "@",
         nick = nick,
         identity = identity,
         text = text,
@@ -473,7 +480,7 @@ local function add_private_message(nick, identity, text, own)
         local nick_target = "nick:" .. irc_casefold(dialog.nick)
         local identity_target = trim(dialog.identity):lower()
         if identity_target == "" then identity_target = nick_target end
-        notify_chat_message(game.translate_string("pf_irc_private_messages_source"),
+        notify_chat_message(pf_irc_localization.translate("pf_irc_private_messages_source"),
             nick, text, true, conversation_notifications_disabled(
                 "private", identity_target,
                 identity_target ~= nick_target and nick_target or nil))
@@ -523,7 +530,7 @@ end
 local function conversation_history_enabled(conversation)
     if not conversation then return false end
     if conversation.key:sub(1, 8) == "channel:" then
-        return conversation.temporary ~= true and conversation.definition and
+        return conversation.definition and
             conversation.definition.store_history == true
     end
     return runtime.store_private_history == true
@@ -685,7 +692,10 @@ initialize_history = function(force)
     end
 
     for _, entry in ipairs(pf_irc_chat_history.list_entries("channel")) do
-        if not pf_irc_chat_config.channel_history_referenced(namespace, entry.nick) then
+        -- Unconfigured entries can belong to temporary channels. Keep their
+        -- archives until explicitly cleared/deleted, including after restart.
+        if pf_irc_chat_config.channel_history_referenced(namespace, entry.nick, true) and
+            not pf_irc_chat_config.channel_history_referenced(namespace, entry.nick) then
             pf_irc_chat_history.remove_entry(entry)
         end
     end
@@ -753,7 +763,8 @@ local function prune_history_namespace(namespace)
     local storage, error_code = pf_irc_chat_history.activate(namespace)
     if not storage then return false, error_code end
     for _, entry in ipairs(pf_irc_chat_history.list_entries("channel")) do
-        if not pf_irc_chat_config.channel_history_referenced(namespace, entry.nick) then
+        if pf_irc_chat_config.channel_history_referenced(namespace, entry.nick, true) and
+            not pf_irc_chat_config.channel_history_referenced(namespace, entry.nick) then
             pf_irc_chat_history.remove_entry(entry)
         end
     end
@@ -955,7 +966,14 @@ end
 local function handle_event(fields)
     if type(fields) ~= "table" or type(fields[1]) ~= "string" then return true end
     local command = fields[1]
-    if command == "STATE" then
+    if command == "CREDENTIALS" then
+        if credential_replies[fields[2]] ~= nil then
+            credential_replies[fields[2]] = { password = fields[3] or "", error = fields[4] or "" }
+        end
+    elseif command == "AUTH" and fields[2] == "authenticated" then
+        -- An authenticated login remains reusable even if joining a channel fails.
+        pf_irc_chat_config.save_active_nick(runtime.requested_nick)
+    elseif command == "STATE" then
         local state = trim(fields[2])
         if state == "ready" then mark_ready(fields[3]) else set_status(state, fields[3]) end
     elseif command == "CHANNEL_STATE" then
@@ -985,9 +1003,12 @@ local function handle_event(fields)
     elseif command == "WARNING" then
         runtime.last_error_code = trim(fields[2])
         runtime.last_error = trim(fields[3])
+        if runtime.last_error_code == "credentials_save_failed" then
+            runtime.last_error = pf_irc_localization.utf8("pf_irc_error_credentials_save")
+        end
         add_message("warning", "", "", runtime.last_error, false)
     elseif command == "ERROR" then
-        if not runtime.chat_open then
+        if not runtime.chat_open or tostring(fields[2]):match("^sasl_") or fields[2] == "credentials_unavailable" then
             first_connection_failed(fields[2], fields[3])
             return false
         end
@@ -1009,7 +1030,7 @@ local function handle_event(fields)
     elseif command == "SESSION" then
         if fields[2] == "active" then
             runtime.authorized = true
-            runtime.chat_open = true
+            runtime.chat_open = fields[8] ~= "false"
             runtime.requested_nick = trim(fields[3])
             runtime.effective_nick = trim(fields[4])
             runtime.ready = fields[7] == "true"
@@ -1028,7 +1049,7 @@ local function handle_event(fields)
             runtime.effective_nick = ""
             runtime.restoring_session = false
             runtime.resume_probe_until_ms = 0
-            pf_irc_chat_transport.stop(true)
+            if next(credential_replies) == nil then pf_irc_chat_transport.stop(true) end
             set_status("stopped", "")
         end
     elseif command == "MESSAGE" then
@@ -1105,7 +1126,9 @@ local function handle_event(fields)
             trim(fields[4 + offset])
         if not pf_irc_chat_config.is_muted(identity) then
             local format_id = action == "join" and "pf_irc_user_joined" or "pf_irc_user_left"
-            add_message("system", "", "", string.format(game.translate_string(format_id), nick),
+            local format = pf_irc_localization.utf8 and pf_irc_localization.utf8(format_id) or
+                pf_irc_localization.translate(format_id)
+            add_message(action == "join" and "join" or "leave", "", "", string.format(format, nick),
                 false, channel_name)
         end
     elseif command == "NICK" then
@@ -1128,8 +1151,9 @@ local function handle_event(fields)
         rename_private_dialog(old_nick, new_nick, identity)
         for _, key in ipairs(runtime.channel_order) do
             local channel = runtime.channels[key]
-            if channel then add_message("system", "", "", string.format(
-                game.translate_string("pf_irc_user_renamed"), old_nick, new_nick), false,
+            if channel then add_message("nick", "", "", string.format(
+                pf_irc_localization.utf8 and pf_irc_localization.utf8("pf_irc_user_renamed") or
+                pf_irc_localization.translate("pf_irc_user_renamed"), old_nick, new_nick), false,
                 channel.name) end
         end
     elseif command == "TOPIC" then
@@ -1145,7 +1169,7 @@ local function handle_event(fields)
         touch()
     elseif command == "NICK_FALLBACK" then
         runtime.effective_nick = trim(fields[3])
-        add_message("system", "", "", string.format(game.translate_string("pf_irc_nick_in_use"), runtime.effective_nick), false)
+        add_message("system", "", "", string.format(pf_irc_localization.translate("pf_irc_nick_in_use"), runtime.effective_nick), false)
     end
     return true
 end
@@ -1255,7 +1279,7 @@ local function connect_current_profile()
     runtime.effective_nick = runtime.requested_nick
     set_status("starting", profile_name)
     local connect_fields = {
-        "CONNECT", profile.address, tostring(profile.port), tostring(profile.tls == true),
+        "CONNECT_AUTH", profile.address, tostring(profile.port), tostring(profile.tls == true),
         profile.encoding, profile.nick, identity.install_id, tostring(#profile.channels)
     }
     for _, channel in ipairs(profile.channels) do
@@ -1264,6 +1288,9 @@ local function connect_current_profile()
         connect_fields[#connect_fields + 1] = tostring(channel.require_registered_channel == true)
         connect_fields[#connect_fields + 1] = channel.required_modes
     end
+    local scope = tostring(profile.address):lower() .. ":" .. tostring(profile.port) .. ":" .. profile.nick
+    connect_fields[#connect_fields + 1] = login_scope == scope and login_password or ""
+    connect_fields[#connect_fields + 1] = login_scope == scope and login_mode or "auto"
     local sent, send_error = pf_irc_chat_transport.send(connect_fields)
     if not sent then
         connection_failed(send_error, send_error)
@@ -1300,7 +1327,7 @@ local function update_impl()
             type(try_auto_login) == "function" then
             pcall(try_auto_login)
         end
-        if not runtime.authorized then return end
+        if not runtime.authorized and next(credential_replies) == nil then return end
     end
     if not pf_irc_chat_transport.is_started() then
         if runtime.chat_open and now >= runtime.next_start_attempt_ms then
@@ -1371,9 +1398,16 @@ function on_actor_net_destroy()
     return prepare_ui_for_game_reload()
 end
 
-function authorize(nick)
+function authorize(nick, password, remember)
     local valid, error_code = nick_validation(nick)
     if not valid then return false, error_code end
+    password = tostring(password or "")
+    if #password > 512 or password:find("[%z\1-\31\127]") then return false, "sasl_password_invalid" end
+    local profile = pf_irc_chat_config.get_active_profile()
+    if password ~= "" and profile and profile.tls ~= true then return false, "sasl_tls_required" end
+    login_password = password
+    login_mode = remember == nil and "auto" or password == "" and "none" or remember and "save" or "memory"
+    login_scope = profile and (tostring(profile.address):lower() .. ":" .. tostring(profile.port) .. ":" .. trim(nick)) or nil
     stop_transport(true)
     runtime.authorized = true
     runtime.chat_open = false
@@ -1391,6 +1425,31 @@ function authorize(nick)
     bind_channel_aliases(active_channel())
     set_status("authorizing", "")
     return connect_current_profile()
+end
+
+function request_login_credentials(nick)
+    if not nick_validation(nick) then return nil end
+    local profile = pf_irc_chat_config.get_active_profile()
+    if not profile then return nil end
+    local started = pf_irc_chat_transport.start(true)
+    if not started then return nil end
+    credential_request = credential_request + 1
+    local id = tostring(time_global and time_global() or 0) .. "-" .. tostring(credential_request) ..
+        "-" .. tostring(math.random(100000, 999999))
+    credential_replies = { [id] = false }
+    local sent = pf_irc_chat_transport.send({ "CREDENTIALS_LOAD", id,
+        profile.address, tostring(profile.port), trim(nick) })
+    return sent and id or nil
+end
+
+function take_login_credentials(id)
+    local result = id and credential_replies[id]
+    if type(result) == "table" then credential_replies[id] = nil return result end
+    return nil
+end
+
+function cancel_login_credentials(id)
+    if id then credential_replies[id] = nil end
 end
 
 function get_auto_login()
@@ -1441,6 +1500,8 @@ function note_pda_opened()
 end
 
 function disconnect()
+    login_password, login_mode, login_scope = "", "auto", nil
+    credential_replies = {}
     runtime.authorized = false
     runtime.chat_open = false
     runtime.requested_nick = ""
@@ -1602,6 +1663,8 @@ function add_temporary_channel(name, key)
         if not listed then runtime.channel_order[#runtime.channel_order + 1] = existing.key end
         runtime.active_conversation = existing.key
         existing.unread = 0
+        load_initial_history(existing)
+        if existing.history_has_newer then restore_latest_history(existing) end
         bind_channel_aliases(existing)
         touch()
         if existing.ready then return true end
@@ -1614,7 +1677,7 @@ function add_temporary_channel(name, key)
         key = key,
         require_registered_channel = false,
         required_modes = "",
-        store_history = false
+        store_history = true
     }
     local channel = ensure_channel(name, definition)
     channel.temporary = true
@@ -1625,6 +1688,7 @@ function add_temporary_channel(name, key)
     channel.detail = ""
     runtime.channel_order[#runtime.channel_order + 1] = channel.key
     runtime.active_conversation = channel.key
+    load_initial_history(channel)
     bind_channel_aliases(channel)
 
     local sent, error_code = pf_irc_chat_transport.send({
@@ -1688,6 +1752,9 @@ function delete_channel(key)
         remove_runtime_channel(channel)
         pf_irc_chat_config.set_conversation_notifications_disabled(
             active_profile_name, "channel", channel.name, false)
+        if not pf_irc_chat_config.channel_history_referenced(runtime.history_namespace, channel.name) then
+            pf_irc_chat_history.remove_key("channel", channel.key)
+        end
         touch()
         return true
     end

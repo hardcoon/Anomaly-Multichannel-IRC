@@ -1,0 +1,41 @@
+-- Open only a web link explicitly clicked in the IRC UI. No shell command,
+-- command-line parameters or incoming IRC messages are interpreted here.
+local ffi_ok, ffi = pcall(require, "ffi")
+local kernel32, shell32
+
+function valid_url(url)
+    return type(url) == "string" and #url <= 2048 and
+        not url:find('[%z\1-\32\127\\"<>]') and
+        url:lower():match("^https?://[^/%?#]+") ~= nil
+end
+
+function open(url)
+    if not valid_url(url) or not ffi_ok then return false end
+    -- Load the browser API only on an explicit click, never on a PDA frame.
+    if not shell32 then
+        pcall(ffi.cdef, [[
+            int __stdcall MultiByteToWideChar(unsigned int, unsigned long,
+                const char*, int, unsigned short*, int);
+        ]])
+        pcall(ffi.cdef, [[
+            void* __stdcall ShellExecuteW(void*, const unsigned short*,
+                const unsigned short*, const unsigned short*, const unsigned short*, int);
+        ]])
+        local loaded, kernel, shell = pcall(function()
+            return ffi.load("kernel32"), ffi.load("shell32")
+        end)
+        if not loaded then return false end
+        kernel32, shell32 = kernel, shell
+    end
+    local ok, opened = pcall(function()
+        local length = kernel32.MultiByteToWideChar(65001, 8, url, #url, nil, 0)
+        if length <= 0 then return false end
+        local wide = ffi.new("unsigned short[?]", length + 1)
+        if kernel32.MultiByteToWideChar(65001, 8, url, #url, wide, length) ~= length then return false end
+        -- The HTTP(S) association selects the user's normal browser. Pass the
+        -- URL as the file verb argument; never pass it through cmd/start.
+        local result = shell32.ShellExecuteW(nil, nil, wide, nil, nil, 1)
+        return tonumber(ffi.cast("intptr_t", result)) > 32
+    end)
+    return ok and opened == true
+end

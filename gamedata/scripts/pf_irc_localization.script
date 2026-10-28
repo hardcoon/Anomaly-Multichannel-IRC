@@ -1,0 +1,74 @@
+local selected = nil
+
+function language()
+    if selected then return selected end
+    local settings = pf_irc_chat_config.load_settings()
+    local configured = settings and settings.ui_language or ""
+    if configured == "ru" or configured == "en" then
+        selected = configured
+    else
+        selected = game.translate_string("pf_irc_login_hint") ==
+            pf_irc_localization_data.translations.en.pf_irc_login_hint and "en" or "ru"
+    end
+    return selected
+end
+
+function translate(id)
+    local values = pf_irc_localization_data.translations[language()]
+    local value = values and values[id]
+    if value then return pf_irc_text_codec.to_ui(value) end
+    return game.translate_string(id)
+end
+
+function utf8(id)
+    local values = pf_irc_localization_data.translations[language()]
+    return values[id] or pf_irc_text_codec.from_ui(game.translate_string(id))
+end
+
+function set_language(value)
+    if value ~= "ru" and value ~= "en" then return false, "language_invalid" end
+    local ok, error_code = pf_irc_chat_config.set_ui_language(value)
+    if ok then selected = value end
+    return ok, error_code
+end
+
+-- Per-PDA ownership: no global references to C++ widgets survive F9.
+function wrap_xml(source)
+    local bindings = {}
+    local hints = {}
+    local proxy = { bindings = bindings, hints = hints }
+    local function apply(item)
+        local text = item.definition[1]
+        if text ~= "" then
+            if item.kind == "InitTextWnd" then item.widget:SetText(translate(text))
+            else item.widget:TextControl():SetText(translate(text)) end
+        end
+    end
+    setmetatable(proxy, { __index = function(_, method)
+        return function(_, ...)
+            local arguments = { ... }
+            local widget = source[method](source, unpack(arguments))
+            local definition = pf_irc_localization_data.ui[arguments[1]]
+            if definition and widget and (method == "InitTextWnd" or method == "InitStatic" or
+                method == "Init3tButton" or method == "InitCheck") then
+                local item = { widget = widget, definition = definition, kind = method }
+                apply(item)
+                -- Rows are disposable; retaining their wrappers after Clear() is unsafe.
+                if not arguments[1]:match("^[^:]*_row:") then
+                    bindings[#bindings + 1] = item
+                    if definition[2] ~= "" then
+                        hints[#hints + 1] = { key = arguments[1], button = widget,
+                            text_id = definition[2], localized = true, definition = definition,
+                            hint_x = math.max(42, math.min(550, definition[3] or 42)),
+                            hint_y = math.min(630, (definition[4] or 150) + (definition[6] or 24) + 4) }
+                    end
+                end
+            end
+            return widget
+        end
+    end })
+    function proxy:refresh_language()
+        for _, item in ipairs(bindings) do apply(item) end
+    end
+    return proxy
+end

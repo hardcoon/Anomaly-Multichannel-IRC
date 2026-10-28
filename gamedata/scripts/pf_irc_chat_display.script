@@ -1,0 +1,100 @@
+-- Local presentation preferences. They never grant IRC privileges or discard history.
+fields = { "show_join_messages", "show_leave_messages", "show_nick_changes",
+    "compact_messages", "highlight_administrators" }
+local defaults = { show_join_messages = true, show_leave_messages = true,
+    show_nick_changes = true, compact_messages = false, highlight_administrators = true,
+    administrator_label_ru = "Администратор", administrator_label_en = "Administrator" }
+
+local function label_value(value, fallback)
+    local text = tostring(value or ""):gsub("[%z\1-\31\127]", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    if text == "" or #text > 96 then return fallback end
+    return text
+end
+
+local function boolean(value, fallback)
+    if value == nil then return fallback end
+    if type(value) == "boolean" then return value end
+    value = tostring(value):lower()
+    if value == "true" or value == "yes" or value == "1" then return true end
+    if value == "false" or value == "no" or value == "0" then return false end
+    return fallback
+end
+
+function apply(target, source, fallback)
+    target, source, fallback = target or {}, source or {}, fallback or defaults
+    for _, key in ipairs(fields) do target[key] = boolean(source[key], fallback[key]) end
+    for _, key in ipairs({ "administrator_label_ru", "administrator_label_en" }) do
+        target[key] = label_value(source[key], fallback[key] or defaults[key])
+    end
+    return target
+end
+
+function administrator_label(settings, language)
+    local key = language == "en" and "administrator_label_en" or "administrator_label_ru"
+    return label_value(settings[key], defaults[key])
+end
+
+function signature(settings)
+    local values = {}
+    for _, key in ipairs(fields) do values[#values + 1] = settings[key] and "1" or "0" end
+    for _, language in ipairs({ "ru", "en" }) do
+        local label = administrator_label(settings, language)
+        values[#values + 1] = tostring(#label) .. ":" .. label
+    end
+    return table.concat(values)
+end
+
+local patterns = nil
+local event_ids = { join = "pf_irc_user_joined", leave = "pf_irc_user_left", nick = "pf_irc_user_renamed" }
+local function escape_pattern(value) return (value:gsub("([%%%^%$%(%)%.%[%]%*%+%-%?])", "%%%1")) end
+local function template_pattern(template)
+    local result, position = {}, 1
+    while true do
+        local first, last = template:find("%s", position, true)
+        if not first then result[#result + 1] = escape_pattern(template:sub(position)) break end
+        result[#result + 1] = escape_pattern(template:sub(position, first - 1))
+        result[#result + 1] = "[^%s]+"
+        position = last + 1
+    end
+    return "^" .. table.concat(result) .. "$"
+end
+
+function event_kind(message)
+    if event_ids[message.kind] then return message.kind end
+    -- Old logs stored these events as system text. Match only senderless system
+    -- records against shipped RU/EN templates; ordinary player text is never classified.
+    if message.kind ~= "system" or tostring(message.nick or "") ~= "" then return nil end
+    if not patterns then
+        patterns = {}
+        for _, language in ipairs({ "ru", "en" }) do
+            local translations = pf_irc_localization_data.translations[language]
+            for kind, id in pairs(event_ids) do
+                local template = translations[id]
+                if template then
+                    patterns[#patterns + 1] = { kind, template_pattern(template) }
+                    patterns[#patterns + 1] = { kind, template_pattern(pf_irc_text_codec.to_ui(template)) }
+                end
+            end
+        end
+    end
+    for _, entry in ipairs(patterns) do
+        if tostring(message.text or ""):match(entry[2]) then return entry[1] end
+    end
+    return nil
+end
+
+function visible(message, settings)
+    local kind = event_kind(message)
+    if kind == "join" then return settings.show_join_messages end
+    if kind == "leave" then return settings.show_leave_messages end
+    if kind == "nick" then return settings.show_nick_changes end
+    return true
+end
+
+function filter(messages, settings)
+    local result = {}
+    for _, message in ipairs(messages) do
+        if visible(message, settings) then result[#result + 1] = message end
+    end
+    return result
+end

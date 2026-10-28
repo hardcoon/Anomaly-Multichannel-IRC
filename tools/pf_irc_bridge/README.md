@@ -1,5 +1,20 @@
 # pf_irc_bridge source
 
+Bridge **1.3.3**, bundled with addon **0.2.3**. Optional account sign-in uses
+SASL PLAIN over TLS before channel joins. Saved credentials live outside the
+game in `%LOCALAPPDATA%\AnomalyMultichannelIRC\credentials`, protected for
+the current Windows user. Passwords are excluded from diagnostics and history.
+Guest sign-in preserves an existing saved password.
+
+Channel joins are queued through registration, JOIN and MODE verification.
+Delayed MODE replies receive up to two retries. Initial NAMES comes from JOIN;
+WHOIS enrichment waits until queued joins finish. Ordinary NickServ/ChanServ
+notices remain visible; only owned automatic INFO report replies are hidden.
+
+See the [RU](../../docs/CONFIGURATION_RU.md) /
+[EN](../../docs/CONFIGURATION_EN.md) configuration reference and
+[password sign-in](../../docs/PASSWORD_LOGIN_EN.md).
+
 The bridge keeps the IRC connection alive while the Lua side reconnects after an F9 reload.
 Incoming `MESSAGE`, `PRIVATE_MESSAGE`, and `NOTICE` events received without an IPC client are
 held in memory and replayed after the reconnect snapshot.

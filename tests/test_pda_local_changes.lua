@@ -9,6 +9,16 @@ local function method(name)
     setfenv(assert(loadstring(source:sub(first, last - 1))), env)()
 end
 for _, name in ipairs({ "Pulse", "Send", "SendFromButton", "OnChatEditCommit" }) do method(name) end
+method("AddSettingsChannel")
+local channel_form=setmetatable({settings_channels={},input_fields={focus=function(_,name)
+    assert(name=="settings_channel") end}}, {__index=env.pf_irc_chat_tab})
+function channel_form:ReleaseInlineInput() end
+function channel_form:CommitSettingsChannel() end
+function channel_form:RefreshSettingsChannelList() end
+function channel_form:FillSettingsChannel(index) assert(index==1) end
+channel_form:AddSettingsChannel()
+assert(channel_form.settings_channels[1].store_history == true,
+    "channel added through Settings did not default to persisted history")
 local methods = env.pf_irc_chat_tab
 env.pf_irc_input_field = { keyboard_layout = function() return "EN" end }
 env.error_text = function(code) return code end

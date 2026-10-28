@@ -14,3 +14,5 @@ logs/
 tools/**/bin/
 tools/**/obj/
 tools/.build/
+tests/bin/
+tests/obj/

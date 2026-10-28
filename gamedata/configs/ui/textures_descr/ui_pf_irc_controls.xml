@@ -1,5 +1,65 @@
 <w>
+    <file name="ui\pf_irc_password_eye">
+        <texture id="ui_pf_irc_eye_show_e" x="0" y="0" width="32" height="32"/>
+        <texture id="ui_pf_irc_eye_show_h" x="32" y="0" width="32" height="32"/>
+        <texture id="ui_pf_irc_eye_show_t" x="64" y="0" width="32" height="32"/>
+        <texture id="ui_pf_irc_eye_show_d" x="96" y="0" width="32" height="32"/>
+        <texture id="ui_pf_irc_eye_hide_e" x="0" y="32" width="32" height="32"/>
+        <texture id="ui_pf_irc_eye_hide_h" x="32" y="32" width="32" height="32"/>
+        <texture id="ui_pf_irc_eye_hide_t" x="64" y="32" width="32" height="32"/>
+        <texture id="ui_pf_irc_eye_hide_d" x="96" y="32" width="32" height="32"/>
+    </file>
     <file name="ui\ui_pf_irc_controls">
+        <!-- Form-specific widths use the same material as the settings. -->
+        <texture id="ui_pf_irc_login_authorize_e" x="0" y="256" width="240" height="32"/>
+        <texture id="ui_pf_irc_login_authorize_h" x="240" y="256" width="240" height="32"/>
+        <texture id="ui_pf_irc_login_authorize_t" x="480" y="256" width="240" height="32"/>
+        <texture id="ui_pf_irc_login_authorize_d" x="720" y="256" width="240" height="32"/>
+        <texture id="ui_pf_irc_quick_button_e" x="0" y="224" width="188" height="32"/>
+        <texture id="ui_pf_irc_quick_button_h" x="188" y="224" width="188" height="32"/>
+        <texture id="ui_pf_irc_quick_button_t" x="376" y="224" width="188" height="32"/>
+        <texture id="ui_pf_irc_quick_button_d" x="564" y="224" width="188" height="32"/>
+        <!-- Flat composer: transparent rest, raised hover, inset press. -->
+        <texture id="ui_pf_irc_composer_commands_e" x="0" y="192" width="32" height="32"/>
+        <texture id="ui_pf_irc_composer_commands_h" x="32" y="192" width="32" height="32"/>
+        <texture id="ui_pf_irc_composer_commands_t" x="64" y="192" width="32" height="32"/>
+        <texture id="ui_pf_irc_composer_commands_d" x="96" y="192" width="32" height="32"/>
+        <texture id="ui_pf_irc_composer_send_e" x="128" y="192" width="48" height="32"/>
+        <texture id="ui_pf_irc_composer_send_h" x="176" y="192" width="48" height="32"/>
+        <texture id="ui_pf_irc_composer_send_t" x="224" y="192" width="48" height="32"/>
+        <texture id="ui_pf_irc_composer_send_d" x="272" y="192" width="48" height="32"/>
+        <texture id="ui_pf_irc_composer_emoji_e" x="320" y="192" width="40" height="32"/>
+        <texture id="ui_pf_irc_composer_emoji_h" x="360" y="192" width="40" height="32"/>
+        <texture id="ui_pf_irc_composer_emoji_t" x="400" y="192" width="40" height="32"/>
+        <texture id="ui_pf_irc_composer_emoji_d" x="440" y="192" width="40" height="32"/>
+        <texture id="ui_pf_irc_composer_layout_e" x="480" y="192" width="40" height="32"/>
+        <texture id="ui_pf_irc_composer_layout_h" x="520" y="192" width="40" height="32"/>
+        <texture id="ui_pf_irc_composer_layout_t" x="560" y="192" width="40" height="32"/>
+        <texture id="ui_pf_irc_composer_layout_d" x="600" y="192" width="40" height="32"/>
+        <texture id="ui_pf_irc_settings_button_e" x="0" y="128" width="192" height="32"/>
+        <texture id="ui_pf_irc_settings_button_h" x="192" y="128" width="192" height="32"/>
+        <texture id="ui_pf_irc_settings_button_t" x="384" y="128" width="192" height="32"/>
+        <texture id="ui_pf_irc_settings_button_d" x="576" y="128" width="192" height="32"/>
+        <texture id="ui_pf_irc_settings_small_e" x="0" y="160" width="128" height="32"/>
+        <texture id="ui_pf_irc_settings_small_h" x="128" y="160" width="128" height="32"/>
+        <texture id="ui_pf_irc_settings_small_t" x="256" y="160" width="128" height="32"/>
+        <texture id="ui_pf_irc_settings_small_d" x="384" y="160" width="128" height="32"/>
+        <texture id="ui_pf_irc_settings_tiny_e" x="512" y="160" width="96" height="32"/>
+        <texture id="ui_pf_irc_settings_tiny_h" x="608" y="160" width="96" height="32"/>
+        <texture id="ui_pf_irc_settings_tiny_t" x="704" y="160" width="96" height="32"/>
+        <texture id="ui_pf_irc_settings_tiny_d" x="800" y="160" width="96" height="32"/>
+        <texture id="ui_pf_irc_commands_icon_e" x="0" y="64" width="32" height="32"/>
+        <texture id="ui_pf_irc_commands_icon_h" x="32" y="64" width="32" height="32"/>
+        <texture id="ui_pf_irc_commands_icon_t" x="64" y="64" width="32" height="32"/>
+        <texture id="ui_pf_irc_commands_icon_d" x="96" y="64" width="32" height="32"/>
+        <texture id="ui_pf_irc_send_wide_e" x="128" y="64" width="72" height="32"/>
+        <texture id="ui_pf_irc_send_wide_h" x="200" y="64" width="72" height="32"/>
+        <texture id="ui_pf_irc_send_wide_t" x="272" y="64" width="72" height="32"/>
+        <texture id="ui_pf_irc_send_wide_d" x="344" y="64" width="72" height="32"/>
+        <texture id="ui_pf_irc_command_item_e" x="0" y="96" width="256" height="32"/>
+        <texture id="ui_pf_irc_command_item_h" x="256" y="96" width="256" height="32"/>
+        <texture id="ui_pf_irc_command_item_t" x="512" y="96" width="256" height="32"/>
+        <texture id="ui_pf_irc_command_item_d" x="768" y="96" width="256" height="32"/>
         <texture id="ui_pf_irc_gear_e" x="0" y="0" width="32" height="32" />
         <texture id="ui_pf_irc_gear_h" x="32" y="0" width="32" height="32" />
         <texture id="ui_pf_irc_gear_t" x="64" y="0" width="32" height="32" />

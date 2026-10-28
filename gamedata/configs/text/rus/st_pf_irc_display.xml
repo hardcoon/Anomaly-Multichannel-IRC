@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+    <string id="pf_irc_settings_tab_display"><text>Отображение чата</text></string>
+    <string id="pf_irc_show_join_messages"><text>Отображать «Пользователь подключился»</text></string>
+    <string id="pf_irc_show_leave_messages"><text>Отображать «Пользователь отключился»</text></string>
+    <string id="pf_irc_show_nick_changes"><text>Отображать «Пользователь сменил ник»</text></string>
+    <string id="pf_irc_compact_messages"><text>Компактные сообщения: ник и текст в одной строке</text></string>
+    <string id="pf_irc_highlight_administrators"><text>Выделять администраторов</text></string>
+    <string id="pf_irc_administrator"><text>Администратор</text></string>
+    <string id="pf_irc_display_note"><text>Метка [%s] выделяет операторов текущего канала.</text></string>
+</string_table>

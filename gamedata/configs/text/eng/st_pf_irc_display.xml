@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+    <string id="pf_irc_settings_tab_display"><text>Chat display</text></string>
+    <string id="pf_irc_show_join_messages"><text>Show user joined messages</text></string>
+    <string id="pf_irc_show_leave_messages"><text>Show user left messages</text></string>
+    <string id="pf_irc_show_nick_changes"><text>Show nickname changes</text></string>
+    <string id="pf_irc_compact_messages"><text>Compact messages: nickname and text on one line</text></string>
+    <string id="pf_irc_highlight_administrators"><text>Highlight administrators</text></string>
+    <string id="pf_irc_administrator"><text>Administrator</text></string>
+    <string id="pf_irc_display_note"><text>The [%s] label highlights operators of the current channel.</text></string>
+</string_table>

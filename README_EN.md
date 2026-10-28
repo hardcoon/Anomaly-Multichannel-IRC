@@ -8,36 +8,51 @@ bridge is provided as `bin/pf_irc_bridge.exe`.
 
 ## Current version and updating
 
-**[v0.2.2 + SQLite](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.2-sqlite)**
-includes bridge `1.2.6`. This variant remains on `sqlite-history` and stores history in SQLite.
-The [standard v0.2.2 release](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.2)
-is maintained separately. Older releases remain available. Install only one
-variant; do not enable both in MO2 at the same time.
+Current interim release: **0.2.3**, available as the [standard version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.3) or
+[SQLite version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.3-sqlite).
+Bridge: **1.3.3**. The `main` branch uses separate `.log` files;
+`sqlite-history` uses SQLite. Install one variant.
+[Stable v0.2.2](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.2)
+and older releases remain available.
 
-Changes in v0.2.2:
+This release adds:
 
-- the emoji panel closes after a successful Enter/button send;
-- Away text is configurable with `[bridge] away_message` in
-  `gamedata/configs/pf_irc_chat_runtime.ltx`, defaulting to `Playing Anomaly`;
-- notification settings use Channels and Private messages / @ columns;
-  all nine checkboxes have consistent size and optical alignment;
-- IPC work is bounded to 8 events and 16 KiB per 100 ms pass, and buffered
-  lines no longer wait for another message;
-- hidden tabs defer UI rebuilding and history paging while the network
-  runtime continues receiving messages.
+- sign-in waits for pending saved-password lookup; guest login preserves the
+  saved account password;
+- queued channel joins with bounded mode-query retries and explicit
+  guest/SASL diagnostics;
+- optional SASL password sign-in, protected password storage outside the game,
+  show/hide controls and independent RU/EN selection;
+- a temporary Register link opening the default browser, configured through
+  `[general_default] registration_url`;
+- chat-event visibility settings, normal/compact messages and a configurable
+  red operator label before the nickname;
+- revised sign-in/composer/menu controls, clickable checkbox captions and a
+  blinking caret that does not rebuild chat messages;
+- saved-password lookup without waiting for helper startup in a game frame;
+- automatic `ChanServ INFO` reports hidden for every guarded channel, including
+  the last one, while ordinary service messages remain visible;
+- history enabled by default for all manually added channels, including
+  temporary ones. Re-adding a temporary channel restores its stored history;
+  it can be cleared manually. Existing explicit `store_history_N = false`
+  choices are preserved.
 
-Away customization for modders: [English guide](docs/HYBRIDIRC_SETUP_EN.md#5-customize-the-away-text-for-your-modpack)
-| [Russian](docs/HYBRIDIRC_SETUP_RU.md#5-настроить-текст-away-для-сборки).
-History formats, UUID/mute behavior, and the F9 backlog (100 messages / 5 minutes)
-are unchanged.
+Password sign-in: [EN](docs/PASSWORD_LOGIN_EN.md) | [RU](docs/PASSWORD_LOGIN_RU.md).
+Modpack settings, Away and PDA tab customization: [EN](docs/CONFIGURATION_EN.md) |
+[RU](docs/CONFIGURATION_RU.md). Registered-only `+R` channels can be joined after
+successful SASL authentication; passwordless guests cannot enter them.
 
-Fully close the game before replacing the addon files, then restart.
-Keep your existing SQLite database; old `.log` files are not migrated into SQLite.
-An F9 reload does not replace the running bridge executable. Archive and bridge
-checksums are attached to the release as `SHA256SUMS.txt`.
+Fully close the game before replacing addon files, including
+`bin/pf_irc_bridge.exe`, then restart. Keep your `appdata`.
+F9 does not update the running EXE. Archive and bridge hashes are attached as
+`SHA256SUMS.txt`. History formats and the F9 backlog (100 messages / 5 minutes)
+are retained.
 
 ## Documentation
 
+- optional password sign-in, storage and the registration link:
+  [English](docs/PASSWORD_LOGIN_EN.md) |
+  [Russian](docs/PASSWORD_LOGIN_RU.md);
 - configuration reference and PDA tab customization:
   [English](docs/CONFIGURATION_EN.md) |
   [Russian](docs/CONFIGURATION_RU.md);
@@ -74,8 +89,8 @@ IRC client or a permanently running third-party application is not required.
 This does not make the addon independent of the engine: the MT version of
 Modded Exes is a mandatory part of the environment.
 
-- the bridge starts only after manual or automatic authorization and exits
-  together with the game process that launched it;
+- the bridge starts for saved-password lookup or manual/automatic sign-in,
+  and exits together with the game process that launched it;
 - if the Lua IPC connection is temporarily lost during an F9 reload, the
   bridge keeps up to 100 incoming messages no older than 5 minutes in memory
   and replays them in order after the interface reconnects; exiting the bridge
