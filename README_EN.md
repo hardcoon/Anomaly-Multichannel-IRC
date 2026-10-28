@@ -8,22 +8,33 @@ bridge is provided as `bin/pf_irc_bridge.exe`.
 
 ## Current version and updating
 
-**[v0.2.1 — standard version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.1)**
-from the `main` branch includes bridge `1.2.5`. History remains in separate
-`.log` files. [v0.2.1 + SQLite](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.1-sqlite)
-is maintained separately on `sqlite-history`; older releases remain available.
-Install only one variant; do not enable both in MO2 at the same time.
+**[v0.2.2 — standard version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.2)**
+includes bridge `1.2.6`. The `main` branch retains separate `.log` history files.
+The [v0.2.2 + SQLite release](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.2-sqlite)
+is maintained separately. Older releases remain available. Install only one
+variant; do not enable both in MO2 at the same time.
 
-Fixed participants briefly changing from Away to Online when opening the PDA
-or refreshing the participant list. Confirmed presence is retained until WHOIS
-completes, and live AWAY notifications take priority over delayed replies.
-This fix does not change history formats, the message backlog, client identity,
-or mute behavior.
+Changes in v0.2.2:
 
-Fully close the game before replacing the addon files from the release archive,
-then start the game again. Keep your user data in `appdata`; it does not need
-to be deleted. An F9 reload does not replace the running bridge executable.
-Archive and bridge checksums are attached to the release as `SHA256SUMS.txt`.
+- the emoji panel closes after a successful Enter/button send;
+- Away text is configurable with `[bridge] away_message` in
+  `gamedata/configs/pf_irc_chat_runtime.ltx`, defaulting to `Playing Anomaly`;
+- notification settings use Channels and Private messages / @ columns;
+  all nine checkboxes have consistent size and optical alignment;
+- IPC work is bounded to 8 events and 16 KiB per 100 ms pass, and buffered
+  lines no longer wait for another message;
+- hidden tabs defer UI rebuilding and history paging while the network
+  runtime continues receiving messages.
+
+Away customization for modders: [English guide](docs/HYBRIDIRC_SETUP_EN.md#5-customize-the-away-text-for-your-modpack)
+| [Russian](docs/HYBRIDIRC_SETUP_RU.md#5-настроить-текст-away-для-сборки).
+History formats, UUID/mute behavior, and the F9 backlog (100 messages / 5 minutes)
+are unchanged.
+
+Fully close the game before replacing the addon files, then restart.
+Keep your user data in `appdata`.
+An F9 reload does not replace the running bridge executable. Archive and bridge
+checksums are attached to the release as `SHA256SUMS.txt`.
 
 ## Documentation
 

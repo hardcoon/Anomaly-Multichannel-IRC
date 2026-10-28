@@ -4,11 +4,14 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Text;
 
 namespace PfIrcBridge;
 
 internal sealed record BridgeSettings(bool FailoverEnabled, string FailoverPrimary, IReadOnlyList<string> FailoverNodes, bool HeartbeatEnabled, TimeSpan HeartbeatIdleInterval, TimeSpan HeartbeatReplyTimeout, int HeartbeatMissedLimit, TimeSpan PresenceDebounceInterval, IReadOnlyList<int> ReconnectDelaysSeconds, TimeSpan StableConnectionInterval, TimeSpan ConnectTimeout, int InitialConnectRetryCount, TimeSpan InitialConnectRetryDelay)
 {
+	public string AwayMessage { get; init; } = "Playing Anomaly";
+
 	public static BridgeSettings Defaults { get; } = new BridgeSettings(FailoverEnabled: false, "nexus.hybridirc.com", new string[2] { "sirius.hybridirc.com", "irc.hybridirc.com" }, HeartbeatEnabled: true, TimeSpan.FromSeconds(60.0), TimeSpan.FromSeconds(60.0), 3, TimeSpan.FromSeconds(3.0), new int[5] { 15, 30, 60, 120, 300 }, TimeSpan.FromSeconds(300.0), TimeSpan.FromSeconds(15.0), 1, TimeSpan.FromSeconds(1.0));
 
 	private const int MinimumSeconds = 1;
@@ -32,6 +35,7 @@ internal sealed record BridgeSettings(bool FailoverEnabled, string FailoverPrima
 			}
 			Dictionary<string, string> values = ReadSection(fullPath, "bridge");
 			BridgeSettings bridgeSettings = new BridgeSettings(ReadBool(values, "failover_enabled", Defaults.FailoverEnabled), ReadServer(values, "failover_primary", Defaults.FailoverPrimary), ReadServers(values, "failover_nodes", Defaults.FailoverNodes), ReadBool(values, "heartbeat_enabled", Defaults.HeartbeatEnabled), TimeSpan.FromSeconds(ReadInt(values, "heartbeat_idle_seconds", (int)Defaults.HeartbeatIdleInterval.TotalSeconds, 1, 3600)), TimeSpan.FromSeconds(ReadInt(values, "heartbeat_reply_timeout_seconds", (int)Defaults.HeartbeatReplyTimeout.TotalSeconds, 1, 3600)), ReadInt(values, "heartbeat_missed_limit", Defaults.HeartbeatMissedLimit, 1, 10), TimeSpan.FromMilliseconds(ReadInt(values, "presence_debounce_ms", (int)Defaults.PresenceDebounceInterval.TotalMilliseconds, 100, 60000)), ReadDelays(values, "reconnect_delays_seconds", Defaults.ReconnectDelaysSeconds), TimeSpan.FromSeconds(ReadInt(values, "stable_connection_seconds", (int)Defaults.StableConnectionInterval.TotalSeconds, 1, 3600)), TimeSpan.FromSeconds(ReadInt(values, "connect_timeout_seconds", (int)Defaults.ConnectTimeout.TotalSeconds, 1, 300)), ReadInt(values, "initial_connect_retries", Defaults.InitialConnectRetryCount, 0, 5), TimeSpan.FromSeconds(ReadInt(values, "initial_connect_retry_delay_seconds", (int)Defaults.InitialConnectRetryDelay.TotalSeconds, 1, 30)));
+			bridgeSettings = bridgeSettings with { AwayMessage = ReadAwayMessage(values) };
 			DiagnosticLog.Write("bridge_config_loaded", $"path={fullPath} failover={bridgeSettings.FailoverEnabled} failover_primary={bridgeSettings.FailoverPrimary} failover_nodes={string.Join(',', bridgeSettings.FailoverNodes)} heartbeat={bridgeSettings.HeartbeatEnabled} idle_seconds={bridgeSettings.HeartbeatIdleInterval.TotalSeconds:0} timeout_seconds={bridgeSettings.HeartbeatReplyTimeout.TotalSeconds:0} missed_limit={bridgeSettings.HeartbeatMissedLimit} presence_debounce_ms={bridgeSettings.PresenceDebounceInterval.TotalMilliseconds:0} reconnect_delays={string.Join(',', bridgeSettings.ReconnectDelaysSeconds)} stable_seconds={bridgeSettings.StableConnectionInterval.TotalSeconds:0} connect_timeout_seconds={bridgeSettings.ConnectTimeout.TotalSeconds:0} initial_connect_retries={bridgeSettings.InitialConnectRetryCount} initial_connect_retry_delay_seconds={bridgeSettings.InitialConnectRetryDelay.TotalSeconds:0}");
 			return bridgeSettings;
 		}
@@ -102,6 +106,15 @@ internal sealed record BridgeSettings(bool FailoverEnabled, string FailoverPrima
 			}
 		}
 		return dictionary;
+	}
+
+	private static string ReadAwayMessage(IReadOnlyDictionary<string, string> values)
+	{
+		if (!values.TryGetValue("away_message", out string value)) return Defaults.AwayMessage;
+		if (!string.IsNullOrWhiteSpace(value) && !value.Any(char.IsControl) &&
+			Encoding.UTF8.GetByteCount(value) <= 300) return value;
+		DiagnosticLog.Write("bridge_config_value_ignored", "key=away_message value=empty_control_or_too_long");
+		return Defaults.AwayMessage;
 	}
 
 	private static bool ReadBool(IReadOnlyDictionary<string, string> values, string key, bool fallback)
@@ -232,6 +245,7 @@ internal sealed record BridgeSettings(bool FailoverEnabled, string FailoverPrima
 		HeartbeatReplyTimeout = original.HeartbeatReplyTimeout;
 		HeartbeatMissedLimit = original.HeartbeatMissedLimit;
 		PresenceDebounceInterval = original.PresenceDebounceInterval;
+		AwayMessage = original.AwayMessage;
 		ReconnectDelaysSeconds = original.ReconnectDelaysSeconds;
 		StableConnectionInterval = original.StableConnectionInterval;
 		ConnectTimeout = original.ConnectTimeout;

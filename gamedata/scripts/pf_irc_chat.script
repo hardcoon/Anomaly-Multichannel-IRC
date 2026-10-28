@@ -1309,7 +1309,7 @@ local function update_impl()
         end
         return
     end
-    for _, fields in ipairs(pf_irc_chat_transport.poll(64)) do
+    for _, fields in ipairs(pf_irc_chat_transport.poll(8)) do
         if not handle_event(fields) then break end
     end
 end

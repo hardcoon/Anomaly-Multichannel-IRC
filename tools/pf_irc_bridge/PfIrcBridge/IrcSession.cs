@@ -1571,7 +1571,7 @@ internal sealed class IrcSession : IAsyncDisposable
 	{
 		if (registered && writer != null && lastPresenceSent != away)
 		{
-			await SendRawAsync(away ? "AWAY :Playing GRA" : "AWAY", cancellationToken);
+			await SendRawAsync(away ? "AWAY :" + settings.AwayMessage : "AWAY", cancellationToken);
 			lastPresenceSent = away;
 			GetOrCreateParticipant(currentNick).Away = away;
 		}

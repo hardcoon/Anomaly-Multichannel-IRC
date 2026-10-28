@@ -37,6 +37,18 @@ Run participant-presence regression tests against the packaged executable:
 .\tools\test_pf_irc_bridge_presence.ps1
 ```
 
+The bridge reads `[bridge] away_message` from
+`gamedata/configs/pf_irc_chat_runtime.ltx` (default: `Playing Anomaly`). The value
+must be one nonempty UTF-8 line of at most 300 bytes with no control characters.
+Manually disconnect/authorize or fully restart the game after editing it;
+automatic reconnects and F9 do not reload this process-level setting.
+Test configuration validation and outgoing commands:
+
+```powershell
+.\tools\test_pf_irc_bridge_away.ps1
+.\tools\test_pf_irc_bridge_presence.ps1 -AwayMessage 'Playing Example Pack'
+```
+
 The tests use only a loopback IRC server and a separate named pipe. Repeated
 NAMES refreshes must keep confirmed Away states while WHOIS replies are pending.
 WHOIS presence is applied after numeric 318; a completed reply without 301

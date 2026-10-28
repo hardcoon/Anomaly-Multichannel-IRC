@@ -1019,10 +1019,20 @@ function pf_irc_chat_tab:Update()
 end
 
 function pf_irc_chat_tab:Pulse()
+    local scope = self:InputScope()
+    -- Runtime still receives messages while the PDA/tab is hidden. Defer only
+    -- native UI work, without consuming the revision needed when it returns.
+    if not scope then
+        if self.last_input_scope ~= nil then
+            self:ReleaseInlineInput()
+            self.last_input_scope = nil
+        end
+        if self.input_fields then self.input_fields:update(nil) end
+        return
+    end
     local state = pf_irc_chat.get_state()
     if state.revision ~= self.last_revision then self:Refresh(false) end
     self:PollHistoryPaging(state)
-    local scope = self:InputScope()
     if scope ~= self.last_input_scope then
         self:ReleaseInlineInput()
         self.last_input_scope = scope
@@ -1112,7 +1122,7 @@ function pf_irc_chat_tab:ToggleEmojiPanel()
     local shown = not self.emoji_panel:IsShown()
     self.emoji_panel:Show(shown)
     self.emoji_panel:Enable(shown)
-    -- Only this toggle changes panel visibility, never an emoji pick or Send.
+    -- Picking an emoji keeps the panel open; a successful send closes it.
 end
 
 function pf_irc_chat_tab:InsertEmoji(text)
@@ -1836,6 +1846,8 @@ function pf_irc_chat_tab:Send()
     local ok, error_code = pf_irc_chat.send_message(text)
     if ok then
         self.input_fields:set_text("chat", "")
+        self.emoji_panel:Show(false)
+        self.emoji_panel:Enable(false)
     else
         self.status_value:SetText(error_text(error_code, ""))
         self.status_value:SetTextColor(GetARGB(255, 235, 85, 70))
