@@ -35,6 +35,7 @@ function create(parent, font, icon_width, icon_height, line_height)
         measure_cache = {},
         measure_count = 0,
         viewport_start = 1,
+        caret_visible = true,
         height = 0
     }, renderer)
     result.measure_widget = text_widget(parent, font)
@@ -89,7 +90,7 @@ end
 function renderer:added_width(line, unit)
     if unit.emoji then return unit.width or self.icon_width end
     local last = line.items[#line.items]
-    if last and not last.emoji then
+    if last and not last.emoji and not last.caret and not unit.caret then
         return self:measure(last.text .. unit.text) - last.width
     end
     return self:measure(unit.text)
@@ -98,13 +99,14 @@ end
 function renderer:add_unit(line, unit)
     local extra = self:added_width(line, unit)
     local last = line.items[#line.items]
-    if not unit.emoji and last and not last.emoji then
+    if not unit.emoji and not unit.caret and last and not last.emoji and not last.caret then
         last.text = last.text .. unit.text
         last.width = last.width + extra
     else
         line.items[#line.items + 1] = {
             text = unit.text,
             emoji = unit.emoji,
+            caret = unit.caret,
             width = extra
         }
     end
@@ -126,7 +128,7 @@ function renderer:single_line(units, width, caret)
     for index = 0, #units do
         if caret == index then
             caret_index = #display + 1
-            display[#display + 1] = { text = "|" }
+            display[#display + 1] = { text = "|", caret = true }
         end
         local unit = units[index + 1]
         if unit then
@@ -250,6 +252,7 @@ end
 
 function renderer:draw_layout(lines, width, color, centered, single_line)
     local text_count, image_count = 0, 0
+    self.caret_widget = nil
     local row_height = math.max(self.line_height, self.icon_height)
     if single_line then
         local parent_height = self.parent:GetHeight()
@@ -281,7 +284,10 @@ function renderer:draw_layout(lines, width, color, centered, single_line)
                 widget:SetTextColor(color)
                 widget:SetWndPos(vector2():set(x, y))
                 widget:SetWndSize(vector2():set(item.width, row_height))
-                widget:Show(true)
+                if item.caret then
+                    self.caret_widget = widget
+                    widget:Show(self.caret_visible ~= false)
+                else widget:Show(true) end
             end
             x = x + item.width
         end
@@ -290,6 +296,11 @@ function renderer:draw_layout(lines, width, color, centered, single_line)
     for index = image_count + 1, #self.images do self.images[index].widget:Show(false) end
     self.height = #lines * row_height
     return self.height
+end
+
+function renderer:set_caret_visible(visible)
+    self.caret_visible = visible ~= false
+    if self.caret_widget then self.caret_widget:Show(self.caret_visible) end
 end
 
 function renderer:render(raw_text, width, color, options)

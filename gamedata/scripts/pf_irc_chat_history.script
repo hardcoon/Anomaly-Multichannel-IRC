@@ -323,7 +323,8 @@ local function ensure_log(entry)
 end
 
 local function message_line(message)
-    return table.concat({ "M", encode(message.kind), encode(message.nick),
+    local kind = message.kind == "chat" and message.admin == true and "chat_operator" or message.kind
+    return table.concat({ "M", encode(kind), encode(message.nick),
         encode(message.identity), encode(message.text), message.own == true and "1" or "0",
         message.mentioned == true and "1" or "0", encode(message.time), encode(message.date) }, "\t")
 end
@@ -343,6 +344,8 @@ local function parse_message(line, start_offset, end_offset)
         not message.kind:match("^[%a_]+$") then return nil end
     if not message.time:match("^%d%d:%d%d$") then message.time = "" end
     if not message.date:match("^%d%d%d%d%-%d%d%-%d%d$") then message.date = "" end
+    message.admin = message.kind == "chat_operator"
+    if message.admin then message.kind = "chat" end
     return message
 end
 

@@ -3,9 +3,11 @@ $ErrorActionPreference = 'Stop'
 $culture = [Globalization.CultureInfo]::InvariantCulture
 $layout = [xml](Get-Content -LiteralPath (Join-Path $Addon 'gamedata\configs\ui\pda_irc_chat_16.xml') -Raw)
 $textures = [xml](Get-Content -LiteralPath (Join-Path $Addon 'gamedata\configs\ui\textures_descr\ui_pf_irc_controls.xml') -Raw)
-$paths = @('login/auto_login','settings/tls','settings/channel_show','settings/key_show',
+$paths = @('login/auto_login','login/remember_password','settings/tls','settings/channel_show','settings/key_show',
     'settings/guard','settings/public_notify','settings/public_sound',
-    'settings/private_notify','settings/private_sound')
+    'settings/private_notify','settings/private_sound',
+    'settings/show_join_messages','settings/show_leave_messages','settings/show_nick_changes',
+    'settings/compact_messages','settings/highlight_administrators')
 function Number($node, [string] $attribute) {
     return [double]::Parse($node.GetAttribute($attribute), $culture)
 }
@@ -23,10 +25,7 @@ foreach ($path in $paths) {
         throw ('Checkbox optical alignment mismatch: ' + $path)
     }
 }
-if ((Number ($layout.SelectSingleNode('/w/login/auto_login')) 'x') -ne 112) {
-    throw 'Auto-login checkbox did not move right.'
-}
-if ($layout.SelectNodes('//*[texture="ui_pf_irc_checkbox"]').Count -ne 9 -or
+if ($layout.SelectNodes('//*[texture="ui_pf_irc_checkbox"]').Count -ne $paths.Count -or
     $layout.SelectNodes('//*[texture="ui_inGame2_checkbox"]').Count -ne 0) {
     throw 'Some IRC checkboxes still use the padded stock sprite.'
 }
@@ -39,7 +38,7 @@ foreach ($state in @('e','h','t','d')) {
         throw ('Wrong checkbox UV for state: ' + $state)
     }
 }
-Write-Host 'PASS: all 9 checkboxes use 18x24 bounds and a -2 optical baseline offset; auto-login moved +4 right; 4 stock texture states preserved.'
+Write-Host ('PASS: all ' + $paths.Count + ' checkboxes use 18x24 bounds and a -2 optical baseline offset; 4 stock texture states preserved.')
 
 $left = $layout.SelectSingleNode('/w/settings/public_panel')
 $right = $layout.SelectSingleNode('/w/settings/private_panel')

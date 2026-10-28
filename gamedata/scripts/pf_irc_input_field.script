@@ -51,6 +51,14 @@ if ffi_ok then
     pcall(ffi.cdef, [[unsigned long __stdcall GetCurrentProcessId(void);]])
     loaded, library = pcall(ffi.load, "kernel32")
     if loaded then foreground.kernel32 = library end
+    pcall(ffi.cdef, [[
+        int __stdcall OpenClipboard(void* owner);
+        int __stdcall CloseClipboard(void);
+        void* __stdcall GetClipboardData(unsigned int format);
+        void* __stdcall GlobalLock(void* memory);
+        int __stdcall GlobalUnlock(void* memory);
+        size_t __stdcall GlobalSize(void* memory);
+    ]])
 end
 
 local VK_LBUTTON = 0x01
@@ -75,6 +83,7 @@ local VK_RWIN = 0x5C
 
 local REPEAT_DELAY_MS = 430
 local REPEAT_INTERVAL_MS = 38
+local CARET_BLINK_MS = 500
 local CARET = "|"
 
 local function now_ms()
@@ -448,6 +457,28 @@ local function translate_key_windows(key, state)
     return ok and translated or nil
 end
 
+local function clipboard_text()
+    if not user32 or not foreground.kernel32 then return "" end
+    local opened = false
+    local ok, value = pcall(function()
+        if user32.OpenClipboard(nil) == 0 then return "" end
+        opened = true
+        local handle = user32.GetClipboardData(13) -- CF_UNICODETEXT
+        if handle == nil then return "" end
+        local pointer = foreground.kernel32.GlobalLock(handle)
+        if pointer == nil then return "" end
+        local count = math.min(4096, math.floor(tonumber(foreground.kernel32.GlobalSize(handle)) / 2))
+        local buffer = ffi.cast("unsigned short*", pointer)
+        local length = 0
+        while length < count and buffer[length] ~= 0 do length = length + 1 end
+        local text = utf16_buffer_to_utf8(buffer, length)
+        foreground.kernel32.GlobalUnlock(handle)
+        return text
+    end)
+    if opened then pcall(user32.CloseClipboard) end
+    return ok and value or ""
+end
+
 local function translate_key(key, state)
     if not key.printable or not state then return "" end
     local control = key_down(state, VK_CONTROL)
@@ -499,6 +530,8 @@ function create()
         require_focus_click = false,
         key_was_down = {},
         repeat_at = {},
+        caret_visible = true,
+        caret_blink_at = nil,
         disposed = false
     }, coordinator)
 end
@@ -514,16 +547,18 @@ function coordinator:bind(name, scope, display, hitbox, max_characters, visible_
         text = "",
         original = "",
         caret = 0,
-        select_all = false
+        select_all = false,
+        user_revision = 0
     }
     self.fields[name] = field
     self.field_order[#self.field_order + 1] = field
 end
 
-function coordinator:set_renderer(name, callback)
+function coordinator:set_renderer(name, callback, caret_callback)
     if self.disposed then return false end
     local field = self.fields[name]
-    if not field or not field.display or (callback ~= nil and type(callback) ~= "function") then
+    if not field or not field.display or (callback ~= nil and type(callback) ~= "function") or
+        (caret_callback ~= nil and type(caret_callback) ~= "function") then
         return false
     end
     -- A custom field owns the raw value. Its display remains a raw-text
@@ -534,8 +569,44 @@ function coordinator:set_renderer(name, callback)
         field.original = field.text
     end
     field.renderer = callback
+    field.caret_renderer = caret_callback
     self:render(field)
     return true
+end
+
+function coordinator:set_secret(name, placeholder)
+    local field = self.fields[name]
+    if not field then return false end
+    field.secret = true
+    field.placeholder = tostring(placeholder or "")
+    field.revealed = false
+    self:render(field)
+    return true
+end
+
+function coordinator:show_secret(name, visible)
+    local field = self.fields[name]
+    if not field or not field.secret then return false end
+    field.revealed = visible == true
+    self:render(field)
+    return true
+end
+
+function coordinator:render_secret(field, active)
+    local text = field.text or ""
+    local count = utf8_count(text)
+    local caret = math.max(0, math.min(count, field.caret or count))
+    local first = math.max(0, caret - math.max(4, field.visible_characters))
+    local visible = utf8_slice(text, first, first + field.visible_characters)
+    if not field.revealed then visible = string.rep("*", utf8_count(visible)) end
+    if active and self.caret_visible ~= false then
+        local point = caret - first
+        visible = utf8_slice(visible, 0, point) .. CARET .. utf8_slice(visible, point, utf8_count(visible))
+    end
+    local show_placeholder = text == "" and not active
+    display_set_text(field.display, show_placeholder and field.placeholder or visible)
+    pcall(function() field.display:TextControl():SetTextColor(
+        show_placeholder and GetARGB(255, 125, 125, 125) or GetARGB(255, 185, 185, 185)) end)
 end
 
 function coordinator:add_focus_region(name, window)
@@ -583,6 +654,7 @@ function coordinator:insert(name, addition)
     if addition == "" then return false end
     self:replace_selection(field)
     field.text, field.caret = insert_at(field.text, field.caret, addition)
+    field.user_revision = (field.user_revision or 0) + 1
     self:render(field)
     return true
 end
@@ -606,14 +678,20 @@ function coordinator:active_field()
     return self.active_name
 end
 
-function coordinator:render(field)
+function coordinator:render(field, preserve_caret_phase)
     if not field or not field.display then return end
+    local active = self.active_name == field.name
+    if active and not preserve_caret_phase then
+        self.caret_visible = true
+        self.caret_blink_at = now_ms() + CARET_BLINK_MS
+    end
+    if field.secret then self:render_secret(field, active) return end
     if field.renderer then
-        local active = self.active_name == field.name
         field.caret = math.max(0, math.min(utf8_count(field.text), field.caret or 0))
         display_set_text(field.display, field.text)
         field.renderer(field.text or "", active and field.caret or nil,
             active and field.select_all == true)
+        if field.caret_renderer then field.caret_renderer(active and self.caret_visible ~= false) end
         return
     end
     if self.active_name ~= field.name then
@@ -633,7 +711,19 @@ function coordinator:render(field)
     end
     local left = utf8_slice(field.text, first, field.caret)
     local right = utf8_slice(field.text, field.caret, last)
-    display_set_text(field.display, left .. CARET .. right)
+    display_set_text(field.display, left .. (self.caret_visible ~= false and CARET or "") .. right)
+end
+
+function coordinator:update_caret_blink(field, now)
+    if self.disposed or not field or self.active_name ~= field.name then return end
+    local deadline = self.caret_blink_at
+    if not deadline or now < deadline then return end
+    local elapsed = math.floor((now - deadline) / CARET_BLINK_MS) + 1
+    self.caret_blink_at = deadline + elapsed * CARET_BLINK_MS
+    if elapsed % 2 == 0 then return end
+    self.caret_visible = self.caret_visible == false
+    if field.caret_renderer then field.caret_renderer(self.caret_visible)
+    else self:render(field, true) end
 end
 
 function coordinator:snapshot_keys()
@@ -660,7 +750,7 @@ function coordinator:focus(name)
     end
 
     self.active_name = name
-    if not field.renderer then
+    if not field.renderer and not field.secret then
         field.text = display_get_text(field.display)
         field.caret = utf8_count(field.text)
         field.select_all = false
@@ -682,14 +772,18 @@ end
 
 function coordinator:render_inactive(field)
     if not field or not field.display then return end
+    if field.secret then field.revealed = false self:render_secret(field, false) return end
     display_set_text(field.display, field.text)
     if field.renderer then field.renderer(field.text or "", nil, false) end
+    if field.caret_renderer then field.caret_renderer(false) end
 end
 
 function coordinator:blur()
     local field = self.active_name and self.fields[self.active_name] or nil
     if field then self:render_inactive(field) end
     self.active_name = nil
+    self.caret_visible = false
+    self.caret_blink_at = nil
     self.key_was_down = {}
     self.repeat_at = {}
     return true
@@ -738,6 +832,7 @@ function coordinator:shutdown()
     -- outlive the destroyed PDA window. Forget the fields; there is no native
     -- keyboard capturer to clean up.
     self.active_name = nil
+    self.caret_blink_at = nil
     self.fields = {}
     self.field_order = {}
     self.focus_regions = {}
@@ -758,6 +853,7 @@ function coordinator:process_key(field, key, state)
     if key.vk == VK_RETURN then return "commit", field.name end
     -- Escape belongs to the native PDA close path, never editor Undo/cancel.
     if key.vk == VK_ESCAPE then return nil end
+    if key.vk == VK_TAB and field.scope == "login" then return "next", field.name end
     if key.vk == VK_TAB or key.vk == VK_UP or key.vk == VK_DOWN then return nil end
 
     local control = key_down(state, VK_CONTROL)
@@ -767,6 +863,11 @@ function coordinator:process_key(field, key, state)
             field.select_all = true
             field.caret = utf8_count(field.text)
             self:render(field)
+        elseif key.vk == 0x56 then
+            local text = clipboard_text()
+            -- Every editor in this PDA is single-line. Reject pasted control
+            -- sequences instead of silently changing an account password.
+            if not text:find("[%z\1-\31\127]") then self:insert(field.name, text) end
         end
         return nil
     end
@@ -784,14 +885,17 @@ function coordinator:process_key(field, key, state)
         field.caret = math.min(utf8_count(field.text), field.caret + 1)
         field.select_all = false
     elseif key.vk == VK_BACK then
+        field.user_revision = (field.user_revision or 0) + 1
         if field.select_all then self:replace_selection(field)
         else field.text, field.caret = erase_before(field.text, field.caret) end
     elseif key.vk == VK_DELETE then
+        field.user_revision = (field.user_revision or 0) + 1
         if field.select_all then self:replace_selection(field)
         else field.text, field.caret = erase_at(field.text, field.caret) end
     elseif key.printable then
         local addition = translate_key(key, state)
         if addition ~= "" then
+            field.user_revision = (field.user_revision or 0) + 1
             self:replace_selection(field)
             local available = field.max_characters - utf8_count(field.text)
             if available > 0 then
@@ -893,7 +997,11 @@ function coordinator:update(scope)
     self.mouse_was_down = mouse_down
 
     active = self.active_name and self.fields[self.active_name] or nil
-    if active then return self:update_keyboard(active) end
+    if active then
+        local action, name = self:update_keyboard(active)
+        self:update_caret_blink(active, now_ms())
+        return action, name
+    end
     return nil
 end
 

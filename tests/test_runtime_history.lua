@@ -52,9 +52,12 @@ pf_irc_chat_config = {
     get_history_options = function()
         return { history_window_messages = 150, store_private_history = true }
     end,
-    channel_history_referenced = function(_, name)
+    channel_history_referenced = function(_, name, include_disabled)
         name = name:lower()
-        return name == "#stored" or name == "#stored-two"
+        for _, channel in ipairs(profile.channels) do
+            if channel.name:lower() == name and (include_disabled or channel.store_history == true) then return true end
+        end
+        return false
     end,
     is_muted = function() return false end,
     get_notification_settings = function()
@@ -90,6 +93,7 @@ pf_irc_emoji = { to_wire = function(value) return value end,
     plain_text = function(value) return value end }
 pf_irc_text_codec = { to_ui = function(value) return value end }
 game = { translate_string = function(value) return value end }
+pf_irc_localization = { translate = game.translate_string }
 db = { actor = { id = function() return 1 end, give_game_news = function() end } }
 function time_global() now = now + 200 return now end
 
@@ -252,3 +256,91 @@ for _, conversation in ipairs(get_conversations()) do
 end
 
 print("runtime history tests passed")
+
+-- Credential IPC is polled even before login, and never becomes chat/history.
+disconnect()
+local sent
+local background_start
+pf_irc_chat_transport.start = function(background) background_start = background started = true return true end
+pf_irc_chat_transport.send = function(fields) sent = fields return true end
+local request = assert(request_login_credentials("Tester"))
+assert(sent[1] == "CREDENTIALS_LOAD" and background_start == true, "PDA credential lookup used blocking startup")
+events = { { "CREDENTIALS", request, "Example % password", "" } }
+update()
+local reply = assert(take_login_credentials(request))
+assert(reply.password == "Example % password" and reply.error == "")
+assert(not take_login_credentials(request), "credential reply was retained after consumption")
+assert(not get_state().authorized, "credential lookup signed in implicitly")
+assert(authorize("Tester", "Example % password", false))
+assert(sent[1] == "CONNECT_AUTH" and sent[#sent] == "memory" and sent[#sent - 1] == "Example % password")
+assert(get_state().password == nil, "password entered a runtime snapshot")
+disconnect()
+assert(authorize("Tester"))
+assert(sent[#sent] == "auto" and sent[#sent - 1] == "", "automatic login did not use scoped vault lookup")
+assert(not authorize("Tester", "Injected\r\ntext", true), "control injection accepted")
+assert(not authorize("Tester", string.rep("a", 513), true), "oversized password accepted")
+pf_irc_localization.utf8 = function() return "Localized credential warning" end
+events = { { "WARNING", "credentials_save_failed", "Raw bridge warning" } }
+update()
+assert(get_messages()[#get_messages()].text == "Localized credential warning", "credential warning was not localized")
+print("auth runtime tests passed: idle credential IPC, one-shot replies, auto/manual modes, no snapshot secret, validation")
+
+-- The badge comes from server-supplied per-channel privileges at receipt time,
+-- and must survive paging/restart without granting it to a textual impersonation.
+assert(select_conversation(channel_key("#stored")))
+events = {
+    { "USER", "#stored", "upsert", "Operator", "install:operator", "@", "online" },
+    { "MESSAGE", "#stored", "Operator", "install:operator", "operator-before-deop", "false" },
+    { "USER", "#stored", "upsert", "Operator", "install:operator", "", "online" },
+    { "MESSAGE", "#stored", "Operator", "install:operator", "operator-after-deop", "false" },
+    { "MESSAGE", "#stored", "Ordinary", "install:ordinary", "@Operator [Administrator]: fake text", "false" },
+    { "PRESENCE", "#stored", "join", "Visitor", "install:visitor" },
+    { "PRESENCE", "#stored", "leave", "Visitor", "install:visitor" },
+    { "NICK", "Visitor", "NewVisitor", "install:visitor", "online" }
+}
+update()
+local function verify_display_events()
+    local found = {}
+    for _, message in ipairs(get_messages()) do found[message.text] = message end
+    assert(found["operator-before-deop"].kind == "chat" and found["operator-before-deop"].admin == true)
+    assert(found["operator-after-deop"].admin == false)
+    assert(found["@Operator [Administrator]: fake text"].admin == false)
+    local kinds = {}
+    for _, message in ipairs(get_messages()) do kinds[message.kind] = true end
+    assert(kinds.join and kinds.leave and kinds.nick, "service event classification was lost")
+end
+verify_display_events()
+disconnect()
+load_runtime()
+assert(authorize("Tester"))
+assert(select_conversation(channel_key("#stored")))
+verify_display_events()
+print("display runtime tests passed: server roles, deop, text impersonation, typed events, persistent history")
+
+-- A temporary channel uses the same bounded persistent history as configured
+-- channels. Its archive must survive pruning, reconnect and a fresh runtime.
+assert(add_temporary_channel("#temporary-history", ""))
+deliver("#temporary-history", 1, 175)
+assert(#get_messages() == 150 and get_messages()[150].text == "message-175")
+assert(pf_irc_chat_history.get_entry("channel", channel_key("#temporary-history")))
+assert(select_conversation(channel_key("#stored")))
+assert(select_conversation(channel_key("#temporary-history")))
+assert(get_messages()[#get_messages()].text == "message-175")
+local saved_profile = pf_irc_chat_config.get_active_profile()
+assert(save_profile("primary", saved_profile))
+assert(pf_irc_chat_history.get_entry("channel", channel_key("#temporary-history")), "saving settings pruned a temporary archive")
+disconnect()
+load_runtime()
+assert(authorize("Tester"))
+assert(pf_irc_chat_history.get_entry("channel", channel_key("#temporary-history")), "fresh runtime erased a temporary archive")
+assert(add_temporary_channel("#temporary-history", ""))
+assert(#get_messages() == 50 and get_messages()[50].text == "message-175", "re-adding a temporary channel did not restore its latest page")
+assert(load_message_page("older"))
+assert(#get_messages() == 100 and get_messages()[1].text == "message-76")
+assert(clear_messages())
+assert(#get_messages() == 0)
+deliver("#temporary-history", 176, 176)
+assert(#get_messages() == 1)
+assert(delete_channel(channel_key("#temporary-history")))
+assert(not pf_irc_chat_history.get_entry("channel", channel_key("#temporary-history")), "deleting a temporary conversation retained its archive")
+print("temporary history: bounded window, channel switch, settings save, fresh runtime/re-add, paging, clear and delete")

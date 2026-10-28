@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+    <string id="pf_irc_login_name"><text>Login</text></string>
+    <string id="pf_irc_password_optional"><text>Password (optional)</text></string>
+    <string id="pf_irc_remember_password"><text>Remember password</text></string>
+    <string id="pf_irc_remember_password_hint"><text>Password is saved to:
+%LOCALAPPDATA%\
+AnomalyMultichannelIRC\credentials</text></string>
+    <string id="pf_irc_show_password"><text>Show password</text></string>
+    <string id="pf_irc_hide_password"><text>Hide password</text></string>
+    <string id="pf_irc_language_hint"><text>IRC interface language</text></string>
+    <string id="pf_irc_status_authenticating"><text>Signing in to the account...</text></string>
+    <string id="pf_irc_error_sasl_failed"><text>Account sign-in failed. Check your login and password.</text></string>
+    <string id="pf_irc_error_sasl_unavailable"><text>This server does not support SASL PLAIN sign-in.</text></string>
+    <string id="pf_irc_error_sasl_timeout"><text>The sign-in request timed out. Try again.</text></string>
+    <string id="pf_irc_error_sasl_tls"><text>Enable TLS in the profile settings to sign in with a password.</text></string>
+    <string id="pf_irc_error_sasl_password"><text>The password contains invalid characters or exceeds 512 UTF-8 bytes.</text></string>
+    <string id="pf_irc_error_sasl_nick"><text>This nickname is already used by another connection. Close it and try again.</text></string>
+    <string id="pf_irc_error_credentials"><text>The saved password could not be opened. Enter it manually.</text></string>
+    <string id="pf_irc_error_credentials_save"><text>Signed in, but the password could not be saved.</text></string>
+    <string id="pf_irc_registration"><text>Register</text></string>
+    <string id="pf_irc_registration_browser_hint"><text>Open registration in your browser.</text></string>
+    <string id="pf_irc_error_browser"><text>Could not open your browser.</text></string>
+    <string id="pf_irc_loading_password"><text>Loading saved password...</text></string>
+</string_table>

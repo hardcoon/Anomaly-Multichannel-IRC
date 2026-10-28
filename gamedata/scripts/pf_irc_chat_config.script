@@ -130,7 +130,7 @@ local function copy_channel(source)
         key = trim(source.key),
         require_registered_channel = bool_value(source.require_registered_channel, true),
         required_modes = trim(source.required_modes):lower(),
-        store_history = bool_value(source.store_history, false)
+        store_history = bool_value(source.store_history, true)
     }
 end
 
@@ -175,6 +175,7 @@ end
 local function copy_settings(source)
     local result = {
         auto_login = source.auto_login == true,
+        ui_language = source.ui_language == "en" and "en" or source.ui_language == "ru" and "ru" or "",
         active_profile = tostring(source.active_profile or ""),
         login_schema = tonumber(source.login_schema) or CURRENT_LOGIN_SCHEMA,
         notify_public_messages = source.notify_public_messages == true,
@@ -190,6 +191,7 @@ local function copy_settings(source)
     for name, deleted in pairs(source.deleted_profiles or {}) do
         if deleted == true then result.deleted_profiles[name] = true end
     end
+    pf_irc_chat_display.apply(result, source)
     for name, profile in pairs(source.profiles or {}) do
         result.profiles[name] = copy_profile(profile, name)
     end
@@ -201,6 +203,7 @@ local function serialize_settings(settings)
         "; User-owned IRC chat settings. Written atomically by the PDA UI.",
         "[general]",
         "auto_login = " .. tostring(settings.auto_login == true),
+        "ui_language = " .. tostring(settings.ui_language or ""),
         "active_profile = " .. tostring(settings.active_profile),
         "login_schema = " .. tostring(settings.login_schema or CURRENT_LOGIN_SCHEMA),
         "notify_public_messages = " .. tostring(settings.notify_public_messages == true),
@@ -213,6 +216,9 @@ local function serialize_settings(settings)
         ""
     }
     local deleted_names = {}
+    for _, key in ipairs(pf_irc_chat_display.fields) do
+        table.insert(lines, #lines, key .. " = " .. tostring(settings[key] == true))
+    end
     for name, deleted in pairs(settings.deleted_profiles or {}) do
         if deleted == true then table.insert(deleted_names, name) end
     end
@@ -283,8 +289,9 @@ local function create_settings_from_defaults(defaults)
             profiles[name] = copy_profile(source, name)
         end
     end
-    return {
+    return pf_irc_chat_display.apply({
         auto_login = bool_value(general.auto_login, false),
+        ui_language = general.ui_language == "en" and "en" or general.ui_language == "ru" and "ru" or "",
         active_profile = trim(general.active_profile) ~= "" and trim(general.active_profile) or "001",
         login_schema = CURRENT_LOGIN_SCHEMA,
         notify_public_messages = bool_value(general.notify_public_messages, true),
@@ -296,7 +303,7 @@ local function create_settings_from_defaults(defaults)
         store_private_history = bool_value(general.store_private_history, true),
         deleted_profiles = {},
         profiles = profiles
-    }
+    }, general)
 end
 
 local function obsolete_bundled_profile_kind(name, values, channel_values)
@@ -323,6 +330,9 @@ local function merge_user_settings(default_settings, user)
     local stored_schema = tonumber(general.login_schema) or 0
     local missing_auto_login = general.auto_login == nil
     default_settings.auto_login = bool_value(general.auto_login, default_settings.auto_login)
+    if general.ui_language == "en" or general.ui_language == "ru" then
+        default_settings.ui_language = general.ui_language
+    end
     default_settings.notify_public_messages = bool_value(
         general.notify_public_messages, default_settings.notify_public_messages)
     default_settings.sound_public_messages = bool_value(
@@ -335,6 +345,7 @@ local function merge_user_settings(default_settings, user)
         tonumber(general.history_window_messages) or default_settings.history_window_messages or 150))
     default_settings.store_private_history = bool_value(
         general.store_private_history, default_settings.store_private_history)
+    pf_irc_chat_display.apply(default_settings, general, default_settings)
     if trim(general.active_profile) ~= "" then default_settings.active_profile = trim(general.active_profile) end
     for name, value in pairs(user.deleted_profiles or {}) do
         if bool_value(value, false) then
@@ -439,6 +450,15 @@ function save_settings(settings)
     return ok, error_code
 end
 
+-- Bundled UI link, deliberately not serialized into player preferences.
+-- A modpack update can therefore change the temporary registration destination.
+function get_registration_url()
+    local defaults = load_defaults()
+    local general = defaults and defaults.general_default or {}
+    if general.registration_url == nil then return "https://webchat.hybridirc.com/" end
+    return trim(general.registration_url)
+end
+
 function is_auto_login_enabled()
     local settings = load_settings()
     return settings and settings.auto_login == true or false
@@ -449,6 +469,15 @@ function set_auto_login(enabled)
     if not settings then return false, error_code end
     settings = copy_settings(settings)
     settings.auto_login = enabled == true
+    return save_settings(settings)
+end
+
+function set_ui_language(language)
+    local settings, error_code = load_settings()
+    if not settings then return false, error_code end
+    if language ~= "ru" and language ~= "en" then return false, "language_invalid" end
+    settings = copy_settings(settings)
+    settings.ui_language = language
     return save_settings(settings)
 end
 
@@ -473,7 +502,7 @@ function get_history_options()
     }
 end
 
-function channel_history_referenced(namespace, channel_name)
+function channel_history_referenced(namespace, channel_name, include_disabled)
     namespace = trim(namespace):lower()
     channel_name = irc_casefold(channel_name)
     local settings = load_settings()
@@ -483,7 +512,8 @@ function channel_history_referenced(namespace, channel_name)
         if profile_namespace == "" then profile_namespace = trim(profile_name):lower() end
         if profile_namespace == namespace then
             for _, channel in ipairs(profile.channels or {}) do
-                if channel.store_history == true and irc_casefold(channel.name) == channel_name then
+                if (include_disabled == true or channel.store_history == true) and
+                    irc_casefold(channel.name) == channel_name then
                     return true
                 end
             end
@@ -623,6 +653,12 @@ function get_notification_settings()
     }
 end
 
+function get_display_settings()
+    local settings, error_code = load_settings()
+    if not settings then return nil, error_code end
+    return pf_irc_chat_display.apply({}, settings)
+end
+
 local function notification_key_part(value)
     return (trim(value):lower():gsub("([^%w%._%-@])", function(character)
         return string.format("%%%02X", string.byte(character))
@@ -730,6 +766,7 @@ function save_profile(name, values, make_active, notification_values)
         settings.sound_public_messages = notification_values.sound_public_messages == true
         settings.notify_private_messages = notification_values.notify_private_messages == true
         settings.sound_private_messages = notification_values.sound_private_messages == true
+        pf_irc_chat_display.apply(settings, notification_values, settings)
     end
     return save_settings(settings)
 end

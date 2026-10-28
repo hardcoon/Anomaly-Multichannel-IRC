@@ -27,6 +27,7 @@ local STATUS_TEXT = {
     starting = "pf_irc_status_starting",
     connecting = "pf_irc_status_connecting",
     tls = "pf_irc_status_tls",
+    authenticating = "pf_irc_status_authenticating",
     registered = "pf_irc_status_registered",
     verifying_channel = "pf_irc_status_verifying",
     joined = "pf_irc_status_joined",
@@ -80,9 +81,17 @@ local ERROR_TEXT = {
     identity_missing = "pf_irc_error_identity_missing",
     private_dialog_required = "pf_irc_error_private_required"
 }
+ERROR_TEXT.sasl_failed = "pf_irc_error_sasl_failed"
+ERROR_TEXT.sasl_unavailable = "pf_irc_error_sasl_unavailable"
+ERROR_TEXT.sasl_timeout = "pf_irc_error_sasl_timeout"
+ERROR_TEXT.sasl_tls_required = "pf_irc_error_sasl_tls"
+ERROR_TEXT.sasl_password_invalid = "pf_irc_error_sasl_password"
+ERROR_TEXT.sasl_nick_in_use = "pf_irc_error_sasl_nick"
+ERROR_TEXT.credentials_unavailable = "pf_irc_error_credentials"
+ERROR_TEXT.credentials_save_failed = "pf_irc_error_credentials_save"
 
 local function translated(id)
-    return game.translate_string(id)
+    return pf_irc_localization.translate(id)
 end
 
 local function translated_utf8(id)
@@ -169,6 +178,7 @@ local function message_list_signature(messages)
             signature_field(message.kind), signature_field(message.nick),
             signature_field(message.identity), signature_field(message.text),
             message.own == true and "1" or "0", message.mentioned == true and "1" or "0",
+            message.admin == true and "1" or "0",
             signature_field(message.time), signature_field(message.date)
         }, "|")
     end
@@ -191,6 +201,7 @@ end
 
 local function same_message_group(previous, current)
     if not previous or previous.kind ~= "chat" or current.kind ~= "chat" then return false end
+    if (previous.admin == true) ~= (current.admin == true) then return false end
     local previous_nick = tostring(previous.nick or ""):lower()
     local current_nick = tostring(current.nick or ""):lower()
     if previous_nick == "" or previous_nick ~= current_nick then return false end
@@ -206,16 +217,23 @@ function pf_irc_message_row:__init(owner, message, grouped, emoji_width, emoji_h
     xml:InitWindow("message_row", 0, self)
     self.time = xml:InitTextWnd("message_row:time", self)
     self.nick = xml:InitTextWnd("message_row:nick", self)
+    self.nick:SetEllipsis(true)
+    self.administrator = xml:InitTextWnd("message_row:administrator", self)
+    self.administrator:Enable(false)
     -- Attach the button after the enlarged nickname hit area so it remains
     -- the topmost control when it becomes visible.
     self.mention_button = xml:Init3tButton("message_row:mention", self)
     -- Services such as ChanServ may arrive through the bridge with kind
     -- "system", but a non-empty sender still makes them ordinary chat rows.
     local has_sender = tostring(message.nick or "") ~= ""
-    local is_system = message.kind == "system" and not has_sender
+    local display = owner.display_settings or pf_irc_chat_display.apply({})
+    local compact = display.compact_messages and has_sender
+    local admin = has_sender and message.admin == true and display.highlight_administrators
+    local is_system = not has_sender and (message.kind == "system" or
+        message.kind == "join" or message.kind == "leave" or message.kind == "nick")
     self.body = xml:InitTextWnd(is_system and "message_row:system_body" or "message_row:body", self)
     local row_width = math.max(20, math.floor(self:GetWidth()))
-    local show_header = has_sender and not grouped
+    local show_header = has_sender and (compact or not grouped)
     self.mention_nick = show_header and not message.own and tostring(message.nick or "") or ""
     self.mention_available = self.mention_nick ~= ""
     self.mention_button:Show(false)
@@ -227,16 +245,33 @@ function pf_irc_message_row:__init(owner, message, grouped, emoji_width, emoji_h
     self.time:SetText(has_sender and (show_header and (message.time or "") or "") or (message.time or ""))
     local nick_text = show_header and (message.nick .. ":") or ""
     self.nick:SetText(pf_irc_text_codec.to_ui(nick_text))
+    self.administrator:SetText(show_header and admin and
+        pf_irc_text_codec.to_ui("[" .. pf_irc_chat_display.administrator_label(display,
+            pf_irc_localization.language()) .. "]") or "")
+    self.administrator:SetTextColor(nick_color("ChanServ"))
+    self.administrator:AdjustWidthToText()
+    local admin_width = show_header and admin and math.ceil(self.administrator:GetWidth() + 2) or 0
     local body_x = 44
-    local nick_x = 44
-    local body_y = show_header and 18 or 0
+    local nick_x = 44 + (admin_width > 0 and admin_width + 4 or 0)
+    -- Hover covers the full [role] Nick header, with @ before its left edge.
+    self.mention_hover_left_padding = nick_x - 24
+    self.mention_button:SetWndPos(vector2():set(24, 0))
+    local body_y = show_header and not compact and 18 or 0
     local body_width = math.max(20, row_width - body_x - 4)
     self.time:SetWndSize(vector2():set(42, 18))
     self.nick:SetWndPos(vector2():set(nick_x, 0))
     self.nick:AdjustWidthToText()
     local nick_width = show_header and math.ceil(self.nick:GetWidth() + 2) or 1
-    nick_width = math.max(1, math.min(nick_width, row_width - nick_x - 4))
+    local header_width = compact and math.floor((row_width - 48) * 0.60) or row_width - 48
+    nick_width = math.max(1, math.min(nick_width, header_width - admin_width - (admin and 4 or 0)))
     self.nick:SetWndSize(vector2():set(nick_width, 18))
+    self.administrator:SetWndPos(vector2():set(44, 0))
+    self.administrator:SetWndSize(vector2():set(math.max(1, admin_width), 18))
+    self.administrator:Show(show_header and admin == true)
+    if compact then
+        body_x = nick_x + nick_width + 6
+        body_width = math.max(20, row_width - body_x - 4)
+    end
     self.body:SetWndPos(vector2():set(body_x, body_y))
     self.body:SetWndSize(vector2():set(body_width, 20))
     local raw_text = tostring(message.text or "")
@@ -270,7 +305,7 @@ function pf_irc_message_row:__init(owner, message, grouped, emoji_width, emoji_h
         self.rich_body:Enable(false)
         self.rich_renderer = pf_irc_emoji_view.create(self.rich_body, GetFontLetterica16Russian(),
             emoji_width or 14, emoji_height or 14, 20)
-        body_height = self.rich_renderer:render(raw_text, body_width, color, { center = is_system })
+        body_height = self.rich_renderer:render(raw_text, body_width, color, { center = false })
         self.rich_body:SetWndSize(vector2():set(body_width, body_height))
         self:SetWndSize(vector2():set(row_width, body_y + body_height))
     end
@@ -285,7 +320,7 @@ end
 function pf_irc_message_row:Update()
     CUIScriptWnd.Update(self)
     if not self.mention_available then return end
-    self.mention_button:Show(cursor_over_with_left_padding(self.nick, 20) or
+    self.mention_button:Show(cursor_over_with_left_padding(self.nick, self.mention_hover_left_padding or 20) or
         self.mention_button:IsCursorOverWindow())
 end
 
@@ -495,8 +530,9 @@ function pf_irc_chat_tab:__init() super()
     self.right_hint_target = nil
     self.right_hint_started_ms = 0
     self:SetWndRect(Frect():set(0, 0, 1024, 768))
-    local xml = CScriptXmlInit()
-    xml:ParseFile("pda_irc_chat.xml")
+    local source_xml = CScriptXmlInit()
+    source_xml:ParseFile("pda_irc_chat.xml")
+    local xml = pf_irc_localization.wrap_xml(source_xml)
     self.row_xml = xml
     -- Use the same stock PDA frame hierarchy as the Direction Finder tab.
     -- Keeping the background as frames also preserves the native 4:3/16:9
@@ -507,23 +543,64 @@ function pf_irc_chat_tab:__init() super()
 
     self.login = xml:InitStatic("login", self)
     xml:InitTextWnd("login:hint", self.login)
-    xml:InitTextWnd("login:remember", self.login)
-    xml:InitTextWnd("login:auto_login_label", self.login)
+    self.auto_login_label = xml:InitTextWnd("login:auto_login_label", self.login)
+    self.remember_password_label = xml:InitTextWnd("login:remember_password_label", self.login)
+    self.auto_login_label:Enable(false)
+    self.remember_password_label:Enable(false)
+    xml:InitStatic("login:nick_box", self.login)
+    xml:InitStatic("login:password_box", self.login)
+    xml:InitFrame("login:nick_border", self.login)
+    xml:InitFrame("login:password_border", self.login)
     -- Text fields are deliberately CUIStatic displays. A native CUIEditBox in
     -- this nested PDA tab leaves a stale parent keyboard-capture pointer after
     -- F9. The add-on-owned hitbox and pf_irc_input_field edit the same visible
     -- field without entering the engine capture chain.
     self.login_input = xml:InitStatic("login:nick", self.login)
     self.login_input_hitbox = xml:Init3tButton("login:nick_hitbox", self.login)
+    self.password_input = xml:InitStatic("login:password", self.login)
+    self.password_input_hitbox = xml:Init3tButton("login:password_hitbox", self.login)
+    self.password_eye = xml:Init3tButton("login:password_eye", self.login)
+    self.password_eye_hide = xml:Init3tButton("login:password_eye_hide", self.login)
     self.authorize_button = xml:Init3tButton("login:authorize", self.login)
+    self.registration_button = xml:Init3tButton("login:registration", self.login)
+    self.registration_button:Enable(pf_irc_chat_config.get_registration_url() ~= "")
     self.auto_login = xml:InitCheck("login:auto_login", self.login)
+    self.remember_password = xml:InitCheck("login:remember_password", self.login)
+    self.auto_login_label_hitbox = xml:Init3tButton("login:auto_login_label_hitbox", self.login)
+    self.remember_password_label_hitbox = xml:Init3tButton("login:remember_password_label_hitbox", self.login)
+    self.login_option_rows = {
+        { check = self.auto_login, label = self.auto_login_label, hitbox = self.auto_login_label_hitbox },
+        { check = self.remember_password, label = self.remember_password_label,
+            hitbox = self.remember_password_label_hitbox }
+    }
     self.login_result = xml:InitTextWnd("login:result", self.login)
     self:Register(self.login_input_hitbox, "login_input_hitbox")
     self:Register(self.authorize_button, "authorize")
+    self:Register(self.registration_button, "registration")
     self:Register(self.auto_login, "auto_login")
+    self:Register(self.auto_login_label_hitbox, "auto_login_label_hitbox")
+    self:Register(self.remember_password_label_hitbox, "remember_password_label_hitbox")
+    self:Register(self.password_input_hitbox, "password_input_hitbox")
+    self:Register(self.password_eye, "password_eye")
+    self:Register(self.password_eye_hide, "password_eye_hide")
     self:AddCallback("login_input_hitbox", ui_events.BUTTON_CLICKED, self.BeginLoginInput, self)
     self:AddCallback("authorize", ui_events.BUTTON_CLICKED, self.AuthorizeFromButton, self)
+    self:AddCallback("registration", ui_events.BUTTON_CLICKED, self.OpenRegistration, self)
     self:AddCallback("auto_login", ui_events.BUTTON_CLICKED, self.SaveAutoLoginPreference, self)
+    self:AddCallback("auto_login_label_hitbox", ui_events.BUTTON_CLICKED, self.ToggleAutoLoginFromLabel, self)
+    self:AddCallback("remember_password_label_hitbox", ui_events.BUTTON_CLICKED, self.ToggleRememberPasswordFromLabel, self)
+    self:AddCallback("password_input_hitbox", ui_events.BUTTON_CLICKED, self.BeginPasswordInput, self)
+    self:AddCallback("password_eye", ui_events.BUTTON_CLICKED, self.TogglePasswordVisibility, self)
+    self:AddCallback("password_eye_hide", ui_events.BUTTON_CLICKED, self.TogglePasswordVisibility, self)
+    self.language_ru = xml:InitTextWnd("language_ru", self)
+    self.language_en = xml:InitTextWnd("language_en", self)
+    self.language_slash = xml:InitTextWnd("language_slash", self)
+    self.language_ru_hitbox = xml:Init3tButton("language_ru_hitbox", self)
+    self.language_en_hitbox = xml:Init3tButton("language_en_hitbox", self)
+    self:Register(self.language_ru_hitbox, "language_ru")
+    self:Register(self.language_en_hitbox, "language_en")
+    self:AddCallback("language_ru", ui_events.BUTTON_CLICKED, self.UseRussian, self)
+    self:AddCallback("language_en", ui_events.BUTTON_CLICKED, self.UseEnglish, self)
 
     self.chat = xml:InitStatic("chat", self)
     self.quick_channel_button = xml:Init3tButton("chat:quick_channel", self.chat)
@@ -536,10 +613,16 @@ function pf_irc_chat_tab:__init() super()
     xml:InitTextWnd("chat:status_label", self.chat)
     self.status_value = xml:InitTextWnd("chat:status_value", self.chat)
     self.actual_nick = xml:InitTextWnd("chat:actual_nick", self.chat)
+    self.actual_nick:SetEllipsis(true)
     self.topic = xml:InitTextWnd("chat:topic", self.chat)
+    self.topic:SetEllipsis(true)
     xml:InitFrameLine("chat:private_divider", self.chat)
     xml:InitFrameLine("chat:users_divider", self.chat)
     xml:InitFrameLine("chat:input_divider", self.chat)
+    xml:InitFrameLine("chat:input_emoji_divider", self.chat)
+    xml:InitFrameLine("chat:input_layout_divider", self.chat)
+    xml:InitFrameLine("chat:input_send_divider", self.chat)
+    xml:InitFrameLine("chat:input_commands_divider", self.chat)
     xml:InitStatic("chat:private_panel", self.chat)
     xml:InitTextWnd("chat:private_caption", self.chat)
     self.private_dialogs = xml:InitScrollView("chat:private_dialogs", self.chat)
@@ -550,12 +633,12 @@ function pf_irc_chat_tab:__init() super()
     self.users = xml:InitScrollView("chat:users", self.chat)
     self.input = xml:InitStatic("chat:input", self.chat)
     self.chat_input_hitbox = xml:Init3tButton("chat:input_hitbox", self.chat)
-    xml:InitFrameLine("chat:input_layout_divider", self.chat)
-    self.layout = xml:InitTextWnd("chat:layout", self.chat)
     self.layout_hitbox = xml:Init3tButton("chat:layout_hitbox", self.chat)
-    xml:InitFrameLine("chat:layout_send_divider", self.chat)
+    -- Keep the indicator above its native hover/press surface, with clicks
+    -- handled by the underlying button rather than by the text window.
+    self.layout = xml:InitTextWnd("chat:layout", self.chat)
+    self.layout:Enable(false)
     self.send_button = xml:Init3tButton("chat:send", self.chat)
-    xml:InitFrameLine("chat:send_commands_divider", self.chat)
     self.commands_button = xml:Init3tButton("chat:commands", self.chat)
     self:Register(self.quick_channel_button, "quick_channel")
     self:Register(self.conversation_notifications_on_button, "conversation_notifications_on")
@@ -639,6 +722,7 @@ function pf_irc_chat_tab:__init() super()
     self.connection_panel = xml:InitStatic("settings:connection_panel", self.settings)
     self.channel_panel = xml:InitStatic("settings:channel_panel", self.settings)
     self.notifications_panel = xml:InitStatic("settings:notifications_panel", self.settings)
+    self.display_panel = xml:InitStatic("settings:display_panel", self.settings)
     self.public_panel = xml:InitStatic("settings:public_panel", self.settings)
     self.private_panel = xml:InitStatic("settings:private_panel", self.settings)
     local labels = { "profile_label", "address_label", "channel_label", "port_label", "tls_label",
@@ -656,10 +740,21 @@ function pf_irc_chat_tab:__init() super()
     for _, name in ipairs(notification_labels) do
         self.settings_labels[name] = xml:InitTextWnd("settings:" .. name, self.settings)
     end
+    self.display_checks = {}
+    self.settings_labels.display_caption = xml:InitTextWnd("settings:display_caption", self.settings)
+    self.settings_labels.display_note = xml:InitTextWnd("settings:display_note", self.settings)
+    for _, key in ipairs(pf_irc_chat_display.fields) do
+        self.display_checks[key] = xml:InitCheck("settings:" .. key, self.settings)
+        self.settings_labels[key] = xml:InitTextWnd("settings:" .. key .. "_label", self.settings)
+        self:Register(self.display_checks[key], "settings_" .. key)
+        self:AddCallback("settings_" .. key, ui_events.CHECK_BUTTON_SET, self.ReleaseInlineInput, self)
+        self:AddCallback("settings_" .. key, ui_events.CHECK_BUTTON_RESET, self.ReleaseInlineInput, self)
+    end
     self.profile = xml:InitStatic("settings:profile", self.settings)
     self.settings_tab_connection = xml:Init3tButton("settings:tab_connection", self.settings)
     self.settings_tab_channels = xml:Init3tButton("settings:tab_channels", self.settings)
     self.settings_tab_notifications = xml:Init3tButton("settings:tab_notifications", self.settings)
+    self.settings_tab_display = xml:Init3tButton("settings:tab_display", self.settings)
     self.address = xml:InitStatic("settings:address", self.settings)
     self.channel = xml:InitStatic("settings:channel", self.settings)
     self.channel_mask = xml:InitStatic("settings:channel_mask", self.settings)
@@ -736,6 +831,7 @@ function pf_irc_chat_tab:__init() super()
     self:Register(self.settings_tab_connection, "settings_tab_connection")
     self:Register(self.settings_tab_channels, "settings_tab_channels")
     self:Register(self.settings_tab_notifications, "settings_tab_notifications")
+    self:Register(self.settings_tab_display, "settings_tab_display")
     self:Register(self.settings_channel_list, "settings_channel_list")
     self:Register(self.settings_channel_add, "settings_channel_add")
     self:Register(self.settings_channel_delete, "settings_channel_delete")
@@ -756,6 +852,8 @@ function pf_irc_chat_tab:__init() super()
         self.ShowChannelSettingsTab, self)
     self:AddCallback("settings_tab_notifications", ui_events.BUTTON_CLICKED,
         self.ShowNotificationSettingsTab, self)
+    self:AddCallback("settings_tab_display", ui_events.BUTTON_CLICKED,
+        self.ShowDisplaySettingsTab, self)
     self:AddCallback("settings_channel_list", ui_events.LIST_ITEM_CLICKED,
         self.SelectSettingsChannelFromList, self)
     self:AddCallback("settings_channel_add", ui_events.BUTTON_CLICKED,
@@ -891,11 +989,17 @@ function pf_irc_chat_tab:__init() super()
     }
 
     self.input_fields = pf_irc_input_field.create()
-    self.input_fields:bind("login", "login", self.login_input, self.login_input_hitbox, 30, 30)
+    self.input_fields:bind("login", "login", self.login_input, self.login_input_hitbox, 30, 24)
+    self.input_fields:bind("login_password", "login", self.password_input, self.password_input_hitbox, 512, 22)
+    self.input_fields:set_secret("login_password", translated("pf_irc_password_optional"))
+    self.input_fields:add_focus_region("login_password", self.password_eye)
+    self.input_fields:add_focus_region("login_password", self.password_eye_hide)
     self.input_fields:bind("chat", "chat", self.input, self.chat_input_hitbox, 500, 68)
     self.input_fields:set_renderer("chat", function(text, caret, select_all)
         self.composer_renderer:render(text, self.composer:GetWidth(), GetARGB(255, 185, 185, 185),
             { single_line = true, caret = caret, select_all = select_all })
+    end, function(visible)
+        self.composer_renderer:set_caret_visible(visible)
     end)
     self.input_fields:add_focus_region("chat", self.emoji_panel)
     self.input_fields:add_focus_region("chat", self.emoji_toggle)
@@ -910,6 +1014,7 @@ function pf_irc_chat_tab:__init() super()
     self.settings:Show(false)
     self.settings_shade:Show(false)
     self:SyncLoginFromProfile()
+    self:ApplyLanguage()
     self:Refresh(true)
 end
 
@@ -925,12 +1030,21 @@ end
 
 function pf_irc_chat_tab:ShowRightButtonHint(item)
     if not item or not item.button or not self.right_button_hint then return end
+    self.right_button_hint_text:SetWndSize(vector2():set(202, 42))
     self.right_button_hint_text:SetText(item.utf8 and translated_utf8(item.text_id) or
         translated(item.text_id))
     -- These four controls have fixed PDA coordinates. Keeping the tooltip in
     -- the same coordinate system avoids the unreliable nested absolute-rect
     -- conversion and guarantees that it opens to the left of its button.
-    local hint_y = 140
+    local hint_y = item.hint_y or 140
+    if item.localized then
+        self.right_button_hint_text:AdjustHeightToText()
+        local height = math.max(32, self.right_button_hint_text:GetHeight() + 10)
+        self.right_button_hint:SetWndSize(vector2():set(218, height))
+        hint_y = math.min(hint_y, 680 - height)
+    else
+        self.right_button_hint:SetWndSize(vector2():set(218, 52))
+    end
     if item.follow_button_y then
         local rect = Frect()
         local rect_ok = pcall(function() item.button:GetAbsoluteRect(rect) end)
@@ -947,7 +1061,7 @@ end
 function pf_irc_chat_tab:UpdateRightButtonHint()
     if not self.right_button_hint then return end
     local scope = self:InputScope()
-    if (scope ~= "chat" and scope ~= "login") or self.settings:IsShown() or
+    if (scope ~= "chat" and scope ~= "login" and scope ~= "settings") or
         self.quick_channel_popup:IsShown() or self.command_menu:IsShown() or
         (self.pda_confirmation_popup and self.pda_confirmation_popup:IsShown()) then
         self:HideRightButtonHint()
@@ -957,11 +1071,23 @@ function pf_irc_chat_tab:UpdateRightButtonHint()
     local hovered = nil
     for _, item in ipairs(self.right_button_hints or {}) do
         local ok, over = pcall(function()
-            return item.button:IsShown() and item.button:IsCursorOverWindow()
+            return scope ~= "settings" and (scope == "chat" or item.key == "settings") and
+                item.button:IsShown() and item.button:IsCursorOverWindow()
         end)
         if ok and over then
             hovered = item
             break
+        end
+    end
+    if not hovered then
+        for _, item in ipairs(self.row_xml.hints or {}) do
+            local allowed = (scope == "login" and (item.key:match("^login:") or item.key:match("^language_"))) or
+                (scope == "settings" and item.key:match("^settings:")) or
+                (scope == "chat" and item.key:match("^chat:"))
+            local ok, over = pcall(function()
+                return allowed and item.button:IsShown() and item.button:IsCursorOverWindow()
+            end)
+            if ok and over then hovered = item break end
         end
     end
     if not hovered and self.user_actions_open and self.user_action_target then
@@ -1015,11 +1141,32 @@ function pf_irc_chat_tab:Update()
         self.messages:ScrollToEnd()
         self.pending_message_scroll_frames = self.pending_message_scroll_frames - 1
     end
+    self:UpdateLoginOptionHover()
     self:UpdateRightButtonHint()
+end
+
+function pf_irc_chat_tab:UpdateLoginOptionHover()
+    local active = self.last_input_scope == "login"
+    for _, row in ipairs(self.login_option_rows or {}) do
+        local hovered = false
+        if active then
+            local ok, over = pcall(function()
+                return row.check:IsEnabled() and
+                    (row.check:IsCursorOverWindow() or row.hitbox:IsCursorOverWindow())
+            end)
+            hovered = ok and over == true
+        end
+        if row.hovered ~= hovered then
+            local tone = hovered and 210 or 185
+            row.label:SetTextColor(GetARGB(255, tone, tone, tone))
+            row.hovered = hovered
+        end
+    end
 end
 
 function pf_irc_chat_tab:Pulse()
     local scope = self:InputScope()
+    if scope ~= "login" then self.credential_submit = nil end
     -- Runtime still receives messages while the PDA/tab is hidden. Defer only
     -- native UI work, without consuming the revision needed when it returns.
     if not scope then
@@ -1030,6 +1177,7 @@ function pf_irc_chat_tab:Pulse()
         if self.input_fields then self.input_fields:update(nil) end
         return
     end
+    if scope == "login" and self.password_input then self:PollLoginCredentials() end
     local state = pf_irc_chat.get_state()
     if state.revision ~= self.last_revision then self:Refresh(false) end
     self:PollHistoryPaging(state)
@@ -1052,6 +1200,7 @@ end
 
 function pf_irc_chat_tab:PollHistoryPaging(state)
     if not state.chat_open or not self.messages then return end
+    if self.settings and self.settings:IsShown() then return end
     local ok, minimum, maximum, current = pcall(function()
         return self.messages:GetMinScrollPos(), self.messages:GetMaxScrollPos(),
             self.messages:GetCurrentScrollPos()
@@ -1064,6 +1213,22 @@ function pf_irc_chat_tab:PollHistoryPaging(state)
     end
     if reachable_maximum <= minimum then
         self.history_edge_direction = nil
+        local display = self.display_settings
+        local filtering = display and (not display.show_join_messages or
+            not display.show_leave_messages or not display.show_nick_changes)
+        local direction = self.filtered_history_direction or "older"
+        local has_page = direction == "older" and state.history_has_older or
+            direction == "newer" and state.history_has_newer
+        local now = time_global and time_global() or 0
+        -- Hidden service events can fill an entire page. Advance one page per
+        -- pulse, without an unbounded scan or bouncing between older/newer ends.
+        if filtering and has_page and now >= (self.next_filtered_page_ms or 0) then
+            self.next_filtered_page_ms = now + 250
+            self.history_scroll_anchor = { direction = direction,
+                conversation = state.active_conversation, position = current, maximum = maximum }
+            if pf_irc_chat.load_message_page(direction) then self:Refresh(false)
+            else self.history_scroll_anchor = nil end
+        end
         return
     end
     local direction = nil
@@ -1077,6 +1242,7 @@ function pf_irc_chat_tab:PollHistoryPaging(state)
     if self.history_edge_direction == direction and
         self.history_edge_conversation == state.active_conversation then return end
     self.history_edge_direction = direction
+    self.filtered_history_direction = direction
     self.history_edge_conversation = state.active_conversation
     self.history_scroll_anchor = {
         direction = direction, conversation = state.active_conversation,
@@ -1376,7 +1542,7 @@ function pf_irc_chat_tab:ToggleSensitiveSettings()
 end
 
 function pf_irc_chat_tab:OnLoginEditCommit()
-    if self.input_fields:commit("login") then self:Authorize() end
+    if self.input_fields:commit("login") then self:BeginPasswordInput() end
 end
 
 function pf_irc_chat_tab:OnLoginEditCancel()
@@ -1405,6 +1571,11 @@ function pf_irc_chat_tab:OnSettingsEditCancel()
 end
 
 function pf_irc_chat_tab:HandleInlineInputAction(action, field_name)
+    if action == "next" and (field_name == "login" or field_name == "login_password") then
+        self.input_fields:blur()
+        self.input_fields:focus(field_name == "login" and "login_password" or "login")
+        return
+    end
     if action == "cancel" then
         self.input_fields:cancel(field_name)
         if field_name == "quick_channel_name" or field_name == "quick_channel_key" then
@@ -1415,6 +1586,8 @@ function pf_irc_chat_tab:HandleInlineInputAction(action, field_name)
     if action ~= "commit" then return end
     if field_name == "login" then
         self:OnLoginEditCommit()
+    elseif field_name == "login_password" then
+        if self.input_fields:commit(field_name) then self:Authorize() end
     elseif field_name == "chat" then
         self:OnChatEditCommit()
     elseif field_name == "settings_profile" then
@@ -1435,8 +1608,11 @@ function pf_irc_chat_tab:Refresh(force)
     if not force and state.revision == self.last_revision then return end
     self.last_revision = state.revision
     local page = state.chat_open and "chat" or "login"
-    self.chat:Show(page == "chat")
-    self.login:Show(page == "login")
+    local settings_open = self.settings:IsShown()
+    self.chat:Show(page == "chat" and not settings_open)
+    self.login:Show(page == "login" and not settings_open)
+    for _, widget in ipairs({ self.language_ru, self.language_en, self.language_slash,
+        self.language_ru_hitbox, self.language_en_hitbox }) do widget:Show(page == "login" and not settings_open) end
     self.authorize_button:Enable(not state.authorized)
 
     if page == "login" then
@@ -1450,7 +1626,14 @@ function pf_irc_chat_tab:Refresh(force)
             self.login_result:SetText("")
         end
     else
-        self:RefreshChat(state)
+        -- A reconnect/RESUME probe may briefly expose the chat page before
+        -- its real session state arrives. Clear only after a confirmed join,
+        -- never while login is pending or after an authentication failure.
+        if state.ready and self.password_input and self.input_fields:get_text("login_password") ~= "" then
+            self.input_fields:set_text("login_password", "")
+            self.password_autofill_nick, self.password_autofill_revision = nil, nil
+        end
+        if not settings_open then self:RefreshChat(state) end
     end
 
     if self.last_page ~= page then
@@ -1485,6 +1668,7 @@ end
 
 function pf_irc_chat_tab:ShowMessageView(conversation_key, messages, signature)
     local key = tostring(conversation_key or "channel")
+    if self.active_message_view ~= key then self.filtered_history_direction = "older" end
     local entry = self.message_view_cache[key]
     if self.active_message_view == key and entry and entry.signature == signature then
         self.message_rows = entry.rows
@@ -1600,8 +1784,11 @@ function pf_irc_chat_tab:RefreshChat(state)
 
     self.messages:Show(true)
     self.messages:Enable(true)
-    local messages = pf_irc_chat.get_messages()
-    local message_signature = message_list_signature(messages)
+    self.display_settings = pf_irc_chat_config.get_display_settings() or pf_irc_chat_display.apply({})
+    local messages = pf_irc_chat_display.filter(pf_irc_chat.get_messages(), self.display_settings)
+    self.visible_message_count = #messages
+    local message_signature = pf_irc_chat_display.signature(self.display_settings) ..
+        pf_irc_localization.language() .. message_list_signature(messages)
     self:ShowMessageView(state.active_conversation, messages, message_signature)
     local anchor = self.history_scroll_anchor
     if anchor and anchor.conversation == state.active_conversation then
@@ -1689,11 +1876,149 @@ function pf_irc_chat_tab:OpenQuery(nick, identity)
 end
 
 function pf_irc_chat_tab:SyncLoginFromProfile()
+    self.credential_submit = nil
+    pf_irc_chat.cancel_login_credentials(self.credential_pending)
     local profile = pf_irc_chat.get_active_profile()
-    static_set_text(self.login_input, profile and tostring(profile.nick or "") or "")
+    self.input_fields:set_text("login", profile and tostring(profile.nick or "") or "")
+    self.input_fields:set_text("login_password", "")
+    self.password_autofill_nick, self.password_autofill_revision = nil, nil
+    self.remember_password:SetCheck(false)
+    self.credential_nick = self.input_fields:get_text("login")
+    -- Disconnect can leave the old helper briefly closing its pipe. Defer
+    -- lookup, then retry transient failures instead of losing saved autofill.
+    self.credential_pending, self.credential_deadline, self.credential_attempts = nil, 0, 0
+    self.credential_due = (time_global and time_global() or 0) + 600
+    self.credential_password_revision = self.input_fields.fields.login_password.user_revision or 0
     self.auto_login:SetCheck(pf_irc_chat.get_auto_login() == true)
     self.login_initialized = true
 end
+
+function pf_irc_chat_tab:BeginPasswordInput()
+    if self.settings:IsShown() or not self.login:IsShown() then return end
+    self.input_fields:focus_from_click("login_password")
+end
+
+function pf_irc_chat_tab:TogglePasswordVisibility()
+    local field = self.input_fields.fields.login_password
+    self.input_fields:show_secret("login_password", not field.revealed)
+    self:RefreshPasswordEye()
+end
+
+function pf_irc_chat_tab:RefreshPasswordEye()
+    local visible = self.input_fields.fields.login_password.revealed == true
+    self.password_eye:Show(not visible)
+    self.password_eye_hide:Show(visible)
+end
+
+function pf_irc_chat_tab:PollLoginCredentials()
+    local now = time_global and time_global() or 0
+    local nick = self.input_fields:get_text("login")
+    if nick ~= self.credential_nick then
+        self.credential_submit = nil
+        pf_irc_chat.cancel_login_credentials(self.credential_pending)
+        local field = self.input_fields.fields.login_password
+        -- Switching accounts invalidates an untouched password from the old
+        -- account's vault. A manually entered/edited draft belongs to the user
+        -- and must survive nickname correction and failed sign-in attempts.
+        if self.password_autofill_nick == self.credential_nick and
+            self.password_autofill_revision ~= nil and
+            (field.user_revision or 0) == self.password_autofill_revision then
+            self.input_fields:set_text("login_password", "")
+            self.remember_password:SetCheck(false)
+        end
+        self.password_autofill_nick, self.password_autofill_revision = nil, nil
+        self.credential_nick, self.credential_pending, self.credential_due = nick, nil, now + 600
+        self.credential_deadline, self.credential_attempts = 0, 0
+        self.credential_password_revision = self.input_fields.fields.login_password.user_revision or 0
+    end
+    if (self.input_fields.fields.login_password.user_revision or 0) ~= self.credential_password_revision then
+        self.credential_submit = nil
+        -- Manual typing or clearing cancels every delayed attempt, not just
+        -- its current reply. An empty manual submit must stay passwordless.
+        pf_irc_chat.cancel_login_credentials(self.credential_pending)
+        self.credential_pending, self.credential_due, self.credential_deadline = nil, 0, 0
+    end
+    local result = self.credential_pending and pf_irc_chat.take_login_credentials(self.credential_pending)
+    if result then
+        self.credential_pending, self.credential_deadline, self.credential_due = nil, 0, 0
+        -- Never overwrite a password typed while the asynchronous lookup was pending.
+        if self.input_fields:get_text("login_password") == "" and
+            (self.input_fields.fields.login_password.user_revision or 0) == self.credential_password_revision then
+            self.input_fields:set_text("login_password", result.password)
+            self.password_autofill_nick = result.password ~= "" and nick or nil
+            self.password_autofill_revision = result.password ~= "" and
+                (self.input_fields.fields.login_password.user_revision or 0) or nil
+            self.remember_password:SetCheck(result.password ~= "")
+            if result.error ~= "" then self.login_result:SetText(error_text(result.error, "")) end
+        end
+    elseif self.credential_pending and (self.credential_deadline or 0) > 0 and now >= self.credential_deadline then
+        pf_irc_chat.cancel_login_credentials(self.credential_pending)
+        self.credential_pending, self.credential_deadline = nil, 0
+        self.credential_due = (self.credential_attempts or 0) < 3 and now + 1000 or 0
+    end
+    if self.credential_due and self.credential_due > 0 and now >= self.credential_due then
+        self.credential_due = 0
+        if self.input_fields:get_text("login_password") == "" and
+            (self.input_fields.fields.login_password.user_revision or 0) == self.credential_password_revision and
+            (self.credential_attempts or 0) < 3 then
+            self.credential_attempts = (self.credential_attempts or 0) + 1
+            self.credential_pending = pf_irc_chat.request_login_credentials(nick)
+            self.credential_deadline = self.credential_pending and now + 5000 or 0
+            if not self.credential_pending and self.credential_attempts < 3 then
+                self.credential_due = now + 1000
+            end
+        end
+    end
+    self:RefreshPasswordEye()
+    local submit = self.credential_submit
+    if submit then
+        local revision = self.input_fields.fields.login_password.user_revision or 0
+        if submit.nick ~= nick or submit.revision ~= revision then
+            self.credential_submit = nil
+        elseif result then
+            self.credential_submit = nil
+            if result.error == "" then self:Authorize() end
+        elseif not self.credential_pending and (self.credential_due or 0) == 0 then
+            self.credential_submit = nil
+            self.login_result:SetText(error_text("credentials_unavailable", ""))
+        end
+    end
+end
+
+function pf_irc_chat_tab:ApplyLanguage()
+    self.row_xml:refresh_language()
+    -- Center the checkbox with its actual translated caption in both RU/EN.
+    self.auto_login_label:AdjustWidthToText()
+    local gap = 5
+    local input_pos = self.login_input_hitbox:GetWndPos()
+    local group_width = self.auto_login:GetWidth() + gap + self.auto_login_label:GetWidth()
+    local group_x = input_pos.x + (self.login_input_hitbox:GetWidth() - group_width) / 2
+    local check_pos, label_pos = self.auto_login:GetWndPos(), self.auto_login_label:GetWndPos()
+    self.auto_login:SetWndPos(vector2():set(group_x, check_pos.y))
+    self.auto_login_label:SetWndPos(vector2():set(group_x + self.auto_login:GetWidth() + gap, label_pos.y))
+    self.auto_login_label_hitbox:SetWndPos(vector2():set(group_x + self.auto_login:GetWidth(), label_pos.y))
+    self.auto_login_label_hitbox:SetWndSize(vector2():set(gap + self.auto_login_label:GetWidth(),
+        self.auto_login_label:GetHeight()))
+    self.language_ru:SetTextColor(pf_irc_localization.language() == "ru" and
+        GetARGB(255, 205, 146, 41) or GetARGB(255, 150, 150, 150))
+    self.language_en:SetTextColor(pf_irc_localization.language() == "en" and
+        GetARGB(255, 205, 146, 41) or GetARGB(255, 150, 150, 150))
+    self.input_fields.fields.login_password.placeholder = translated("pf_irc_password_optional")
+    self.input_fields:render(self.input_fields.fields.login_password)
+    self:RefreshPasswordEye()
+end
+
+function pf_irc_chat_tab:SetLanguage(language)
+    self:ReleaseInlineInput()
+    local ok, code = pf_irc_localization.set_language(language)
+    if not ok then self.login_result:SetText(error_text(code, "")) return end
+    self:HideRightButtonHint()
+    self:ApplyLanguage()
+    self:Refresh(true)
+end
+
+function pf_irc_chat_tab:UseRussian() self:SetLanguage("ru") end
+function pf_irc_chat_tab:UseEnglish() self:SetLanguage("en") end
 
 function pf_irc_chat_tab:SaveAutoLoginPreference()
     self:ReleaseInlineInput()
@@ -1704,9 +2029,49 @@ function pf_irc_chat_tab:SaveAutoLoginPreference()
     end
 end
 
+function pf_irc_chat_tab:OpenRegistration()
+    if self:InputScope() ~= "login" then return end
+    local url = pf_irc_chat_config.get_registration_url()
+    if url == "" then return end
+    self:ReleaseInlineInput()
+    if not pf_irc_external_link.open(url) then
+        self.login_result:SetText(translated("pf_irc_error_browser"))
+        self.login_result:SetTextColor(GetARGB(255, 235, 95, 75))
+    end
+end
+
+function pf_irc_chat_tab:ToggleAutoLoginFromLabel()
+    if self:InputScope() ~= "login" then return end
+    self.auto_login:SetCheck(self.auto_login:GetCheck() ~= true)
+    self:SaveAutoLoginPreference()
+end
+
+function pf_irc_chat_tab:ToggleRememberPasswordFromLabel()
+    if self:InputScope() ~= "login" then return end
+    self:ReleaseInlineInput()
+    self.remember_password:SetCheck(self.remember_password:GetCheck() ~= true)
+end
+
 function pf_irc_chat_tab:Authorize()
-    local nick = static_get_text(self.login_input)
-    local ok, error_code = pf_irc_chat.authorize(nick)
+    local nick = self.input_fields:get_text("login")
+    local password = self.input_fields:get_text("login_password")
+    local revision = self.input_fields.fields.login_password.user_revision or 0
+    if nick ~= "" and password == "" and revision == self.credential_password_revision and
+        (self.credential_pending or (self.credential_due or 0) > 0) then
+        -- A pristine empty field may still be waiting for its saved secret.
+        -- Explicit manual clearing changes user_revision and remains guest login.
+        self.credential_submit = { nick = nick, revision = revision }
+        if not self.credential_pending then
+            self.credential_due = (time_global and time_global() or 0) + 1
+        end
+        self.login_result:SetText(translated("pf_irc_loading_password"))
+        self.login_result:SetTextColor(GetARGB(255, 220, 175, 70))
+        return
+    end
+    self.credential_submit = nil
+    pf_irc_chat.cancel_login_credentials(self.credential_pending)
+    self.credential_pending, self.credential_due, self.credential_deadline = nil, 0, 0
+    local ok, error_code = pf_irc_chat.authorize(nick, password, self.remember_password:GetCheck() == true)
     if not ok then
         self.login_result:SetText(error_text(error_code, ""))
         self.login_result:SetTextColor(GetARGB(255, 235, 95, 75))
@@ -1989,6 +2354,12 @@ function pf_irc_chat_tab:ShowSettingsPage(page)
     self:SetSettingsWindows(connection, page == "connection")
     self:SetSettingsWindows(channels, page == "channels")
     self:SetSettingsWindows(notifications, page == "notifications")
+    local display = { self.display_panel, labels.display_caption, labels.display_note }
+    for _, key in ipairs(pf_irc_chat_display.fields) do
+        display[#display + 1] = self.display_checks[key]
+        display[#display + 1] = labels[key]
+    end
+    self:SetSettingsWindows(display, page == "display")
     if page == "channels" then self:RefreshSensitiveSettings() end
     self:RefreshSettingsDeletionState()
 end
@@ -2003,6 +2374,10 @@ end
 
 function pf_irc_chat_tab:ShowNotificationSettingsTab()
     self:ShowSettingsPage("notifications")
+end
+
+function pf_irc_chat_tab:ShowDisplaySettingsTab()
+    self:ShowSettingsPage("display")
 end
 
 function pf_irc_chat_tab:CommitSettingsChannel()
@@ -2055,7 +2430,7 @@ function pf_irc_chat_tab:AddSettingsChannel()
     end
     self.settings_channels[#self.settings_channels + 1] = {
         name = "#", key = "", require_registered_channel = false, required_modes = "",
-        store_history = false
+        store_history = true
     }
     self:RefreshSettingsChannelList()
     self:FillSettingsChannel(#self.settings_channels)
@@ -2129,6 +2504,10 @@ function pf_irc_chat_tab:FillNotificationSettings()
     self.public_sound:SetCheck(settings.sound_public_messages == true)
     self.private_notify:SetCheck(settings.notify_private_messages == true)
     self.private_sound:SetCheck(settings.sound_private_messages == true)
+    local display = pf_irc_chat_config.get_display_settings() or pf_irc_chat_display.apply({})
+    for _, key in ipairs(pf_irc_chat_display.fields) do self.display_checks[key]:SetCheck(display[key]) end
+    self.settings_labels.display_note:SetText(string.format(translated("pf_irc_display_note"),
+        pf_irc_text_codec.to_ui(pf_irc_chat_display.administrator_label(display, pf_irc_localization.language()))))
 end
 
 function pf_irc_chat_tab:ShowSettings()
@@ -2152,6 +2531,7 @@ function pf_irc_chat_tab:ShowSettings()
     self.settings_shade:Show(true)
     self.settings:Show(true)
     self.settings:Enable(true)
+    self:Refresh(true)
 end
 
 function pf_irc_chat_tab:ShowSettingsFromButton()
@@ -2163,6 +2543,7 @@ function pf_irc_chat_tab:HideSettings()
     self:HideProfileList()
     self.settings:Show(false)
     self.settings_shade:Show(false)
+    self:Refresh(true)
 end
 
 function pf_irc_chat_tab:HideSettingsFromButton()
@@ -2195,12 +2576,14 @@ function pf_irc_chat_tab:ReadProfileForm()
 end
 
 function pf_irc_chat_tab:ReadNotificationForm()
-    return {
+    local result = {
         notify_public_messages = self.public_notify:GetCheck() == true,
         sound_public_messages = self.public_sound:GetCheck() == true,
         notify_private_messages = self.private_notify:GetCheck() == true,
         sound_private_messages = self.private_sound:GetCheck() == true
     }
+    for _, key in ipairs(pf_irc_chat_display.fields) do result[key] = self.display_checks[key]:GetCheck() == true end
+    return result
 end
 
 function pf_irc_chat_tab:SaveSettings()
@@ -2222,7 +2605,7 @@ function pf_irc_chat_tab:SaveSettings()
         local saved_profile = pf_irc_chat_config.get_profile(profile_name)
         self.settings_profile_deletable = not (saved_profile and saved_profile.deletable == false)
         self:RefreshSettingsDeletionState()
-        static_set_text(self.login_input, profile.nick or "")
+        self:SyncLoginFromProfile()
         local result_id = reconnected and "pf_irc_saved_reconnect" or
             (state.authorized and "pf_irc_saved_settings" or "pf_irc_saved_only")
         self.settings_result:SetText(translated(result_id))
@@ -2261,7 +2644,8 @@ function pf_irc_chat_tab:ConfirmResetSettings()
         local state = pf_irc_chat.get_state()
         local preserved_nick = state.authorized and state.requested_nick or (profile and profile.nick or "")
         static_set_text(self.nick, tostring(preserved_nick or ""))
-        static_set_text(self.login_input, tostring(preserved_nick or ""))
+        self:SyncLoginFromProfile()
+        self.input_fields:set_text("login", tostring(preserved_nick or ""))
         self.settings_result:SetText(translated("pf_irc_reset_done"))
     else
         self.settings_result:SetText(translated("pf_irc_reset_failed") .. ": " .. error_text(error_code, ""))
@@ -2295,7 +2679,8 @@ function pf_irc_chat_tab:ConfirmDeleteProfile()
     self:RefreshProfileList()
     local state = pf_irc_chat.get_state()
     if state.authorized then static_set_text(self.nick, state.requested_nick or "") end
-    static_set_text(self.login_input, static_get_text(self.nick))
+    self:SyncLoginFromProfile()
+    self.input_fields:set_text("login", static_get_text(self.nick))
     self.settings_result:SetText(translated(reconnected and
         "pf_irc_profile_deleted_reconnect" or "pf_irc_profile_deleted"))
 end

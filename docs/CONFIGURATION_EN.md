@@ -2,7 +2,7 @@
 
 # IRC configuration and PDA tab customization
 
-A modder reference for Anomaly-Multichannel-IRC v0.2.2. It covers the existing
+A modder reference for Anomaly-Multichannel-IRC 0.2.3. It covers the existing
 settings shared by the standard and SQLite variants: connections, channels,
 history, notifications, Away text, the command menu, and the PDA tab.
 
@@ -29,12 +29,26 @@ For channel creation and ChanServ configuration, see the
 
 ## General settings
 
+IRC has its own RU/EN selector. After editing strings under
+`gamedata/configs/text/rus` or `eng`, regenerate the bundled translations with
+`python tools/update_pf_irc_localization.py` from the source directory. Python
+is only needed to prepare such an edited addon; players do not need it.
+
 File: `gamedata/configs/pf_irc_chat_profiles.ltx`, section `[general_default]`.
 
 | Parameter | Purpose |
 | --- | --- |
 | `auto_login` | Authorize automatically when the PDA is first opened after loading the game. Default: `false`. |
+| `ui_language` | IRC interface language: `ru` or `en`. An empty value follows the game language until RU/EN is selected on the login page. Passwords are not stored in LTX; see [password sign-in](PASSWORD_LOGIN_EN.md). |
 | `active_profile` | Initially selected profile name, such as `primary`. |
+| `registration_url` | Temporary Register link on the sign-in page, opened in the default browser. Defaults to `https://webchat.hybridirc.com/`; another HTTP(S) URL can be used. Leave empty to disable the link. Read from this bundled file, never saved into the user's `profiles.ltx`. |
+| `show_join_messages` | Show channel join events. Default: `true`. |
+| `show_leave_messages` | Show channel leave events. Default: `true`. |
+| `show_nick_changes` | Show nickname changes. Default: `true`. |
+| `compact_messages` | `true`: nickname and text on one line; `false`: normal layout with the nickname above the text. Default: `false`. Both layouts are left-aligned. |
+| `highlight_administrators` | Red `[Administrator]` badge before an operator's nickname in channel messages. Default: `true`. The role comes from the server's participant list, not message text. |
+| `administrator_label_ru` | Russian badge text without brackets. Default: `Администратор`. |
+| `administrator_label_en` | English badge text without brackets. Default: `Administrator`. |
 | `notify_public_messages` | Notifications for channel messages. Default: `true`. |
 | `sound_public_messages` | Sound for channel messages. Default: `false`. |
 | `notify_private_messages` | Notifications for private messages and `@` mentions. Default: `true`. |
@@ -44,6 +58,54 @@ File: `gamedata/configs/pf_irc_chat_profiles.ltx`, section `[general_default]`.
 
 Popup notifications and sounds are suppressed while the chat tab is open:
 the player can already see the messages.
+
+### Chat display
+
+IRC settings include a “Chat display” page after “Notifications”. Its five
+checkboxes map to the parameters above. `[general_default]` defines the initial
+modpack settings; player choices are stored in `[general]` in the user's
+`profiles.ltx` and are retained during updates.
+
+Disabling join, leave, or nickname-change messages hides them in the interface
+without removing them from history, including paged history. Compact mode puts
+the nickname and text on one line; normal mode puts the nickname above the text.
+Both layouts remain left-aligned.
+
+The `[Administrator]` badge identifies a channel operator when the message was
+received. It always uses ChanServ's red shade, independently of the nickname
+color. Message text cannot enable the badge, and the badge grants no server
+privileges. Older messages without stored role information are not relabeled.
+
+The label appears before the nickname: `[Administrator] Nick:`. To change its wording, edit `administrator_label_ru` and `administrator_label_en` in `[general_default]`, without brackets, and restart the game. Existing player preferences do not override these bundled labels.
+
+### Example of the new modpack defaults
+
+Add or edit these entries in the existing `[general_default]` section of
+`gamedata/configs/pf_irc_chat_profiles.ltx`:
+
+```ini
+ui_language =
+registration_url = https://webchat.hybridirc.com/
+show_join_messages = true
+show_leave_messages = true
+show_nick_changes = true
+compact_messages = false
+highlight_administrators = true
+administrator_label_ru = Администратор
+administrator_label_en = Administrator
+```
+
+An empty `ui_language` follows the game's language; set `ru` or `en` to choose
+an initial language. `registration_url` and both administrator labels are read
+from the bundled file. Players can change the five display switches and the
+language in the UI; their saved choices override initial defaults.
+Do not duplicate `[general_default]` or delete the user's `profiles.ltx` for
+an update: it also contains personal profiles and channels. Use separate test
+appdata when checking a clean first launch.
+
+Do not add a SASL password to LTX. Players enter it and optionally save it on
+the sign-in page; see [password sign-in](PASSWORD_LOGIN_EN.md) for storage and
+usage details.
 
 ## Connection profiles
 
@@ -122,6 +184,11 @@ Every index needs `channel_N`, `key_N`, `require_registered_channel_N`,
 `required_modes_N = knst` checks modes; it does not set them on the server.
 Configure the channel through ChanServ and an external IRC client first.
 
+Channels join sequentially: registration check, JOIN, actual mode verification,
+then the next channel. Later channels may therefore become ready after the
+first one. A delayed MODE reply triggers up to two retries while ready channels
+continue working. `count` sets the number of channels, not a queue delay.
+
 Keys are stored locally without encryption. Do not reuse an account password
 or another service's password as a channel key.
 
@@ -134,7 +201,7 @@ old logs.
 - `history_window_messages` limits the loaded window, not all saved history.
 - Pages contain 50 messages.
 - Matching `history_namespace` values share history between profiles.
-- Newly created user channels and temporary channels do not store history by default.
+- All manually added channels, including temporary channels, store history by default. Re-adding a temporary channel restores its saved history. The conversation can be cleared manually. An explicit `store_history_N = false` keeps storage disabled.
 - Disabling `store_history_N` deletes the saved channel history when no profile
   in the same namespace still enables storage for that channel.
 - `store_private_history = false` deletes saved private conversation history.
@@ -289,7 +356,8 @@ page. Edit the page content in `gamedata/configs/ui/pda_irc_chat_16.xml`.
 | Change | How to apply |
 | --- | --- |
 | Bundled profiles and channels | Fully restart, then use Restore profiles for an existing user configuration. |
-| General defaults | Used when the user configuration is created. Existing general preferences are not automatically reset. |
+| Initial general switches and language | Existing player choices take priority. Check new defaults with separate test appdata. |
+| registration_url and administrator_label_ru/en | Read from the bundled file; fully restart the game. |
 | Bridge settings | Manually disconnect IRC and authorize again, or fully restart the game. F9 and automatic reconnects are not enough. |
 | Command menu | Close and reopen the Commands menu. |
 | Localization, XML, Lua, textures, or EXE | Fully restart the game. |

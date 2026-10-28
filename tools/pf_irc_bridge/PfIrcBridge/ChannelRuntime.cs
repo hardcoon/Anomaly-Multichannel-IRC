@@ -22,6 +22,7 @@ internal sealed class ChannelRuntime
 	public bool Joined { get; set; }
 
 	public bool ModeVerified { get; set; }
+	public int ModeVerificationAttempts { get; set; }
 
 	public bool Ready { get; set; }
 
@@ -51,6 +52,7 @@ internal sealed class ChannelRuntime
 		JoinSent = false;
 		Joined = false;
 		ModeVerified = false;
+		ModeVerificationAttempts = 0;
 		Ready = false;
 		GuardDeadline = DateTime.MaxValue;
 		JoinDeadline = DateTime.MaxValue;

@@ -48,6 +48,7 @@ if ffi_ok then
         void __stdcall Sleep(PF_IRC_DWORD milliseconds);
         PF_IRC_DWORD __stdcall GetLastError(void);
         PF_IRC_DWORD __stdcall GetCurrentProcessId(void);
+        PF_IRC_DWORD __stdcall GetTickCount(void);
     ]])
     local kernel_ok, kernel_value = pcall(ffi.load, "kernel32")
     if kernel_ok then kernel32 = kernel_value end
@@ -158,22 +159,18 @@ end
 
 function attach()
     if state.started then return true, "existing" end
+    if state.starting then return false, "helper_starting" end
     if not ffi_ok or kernel32 == nil then return false, "ffi_unavailable" end
 
     local pipe_name, full_pipe, pipe_error = pipe_paths()
     if not pipe_name then return false, pipe_error end
-    -- A replacement Lua context can arrive while the helper is still switching
-    -- named-pipe clients after F5/F9. Give the existing server time to expose
-    -- its next pipe instead of treating that short busy window as no helper.
-    if kernel32.WaitNamedPipeA(full_pipe, 350) == 0 then
-        return false, "helper_not_running_" .. tostring(kernel32.GetLastError())
-    end
-
     local GENERIC_READ_WRITE = 0xC0000000
     local OPEN_EXISTING = 3
     local pipe = kernel32.CreateFileA(full_pipe, GENERIC_READ_WRITE, 0, nil, OPEN_EXISTING, 0, nil)
     if handle_is_invalid(pipe) then
-        return false, "helper_attach_failed_" .. tostring(kernel32.GetLastError())
+        -- CreateFile fails immediately while the old F9 client is detaching.
+        -- Runtime already retries attach; waiting here stalls the game thread.
+        return false, "helper_not_running_" .. tostring(kernel32.GetLastError())
     end
 
     state.pipe = own_handle(pipe)
@@ -184,8 +181,9 @@ function attach()
     return true, "attached"
 end
 
-function start()
+function start(background)
     if state.started then return true end
+    if state.starting then return background == true, "helper_starting" end
     if not available() then return false, "ffi_unavailable" end
 
     local attached, attach_state = attach()
@@ -237,6 +235,17 @@ function start()
     state.process = own_handle(process_info[0].hProcess)
     kernel32.CloseHandle(process_info[0].hThread)
 
+    if background == true then
+        -- Password autofill runs from the PDA update, before the user clicks
+        -- Sign in. Let later polls connect the local pipe instead of sleeping
+        -- in the render thread while .NET/antivirus starts the helper.
+        state.starting = true
+        state.start_tick = tonumber(kernel32.GetTickCount())
+        state.next_start_probe = 0
+        state.pending_writes, state.pending_bytes = {}, 0
+        return true, "starting"
+    end
+
     local pipe_ready = false
     local pipe_error = 0
     for _ = 1, 120 do
@@ -269,9 +278,7 @@ function start()
     return true
 end
 
-function send(fields)
-    if not state.started or handle_is_invalid(state.pipe) then return false, "helper_not_started" end
-    local data = encode(fields)
+local function write_data(data)
     local written = ffi.new("PF_IRC_DWORD[1]")
     if kernel32.WriteFile(state.pipe, data, #data, written, nil) == 0 or
         tonumber(written[0]) ~= #data then
@@ -280,8 +287,61 @@ function send(fields)
     return true
 end
 
+function send(fields)
+    local data = encode(fields)
+    if state.starting then
+        -- Only local commands are queued, never IRC traffic; bound startup
+        -- memory and discard everything on cancel/timeout/stop.
+        if #state.pending_writes >= 8 or state.pending_bytes + #data > 32768 then
+            return false, "helper_start_queue_full"
+        end
+        state.pending_writes[#state.pending_writes + 1] = data
+        state.pending_bytes = state.pending_bytes + #data
+        return true
+    end
+    if not state.started or handle_is_invalid(state.pipe) then return false, "helper_not_started" end
+    return write_data(data)
+end
+
+local function advance_background_start()
+    local elapsed = (tonumber(kernel32.GetTickCount()) - state.start_tick) % 4294967296
+    if kernel32.WaitForSingleObject(state.process, 0) == 0 then
+        stop(false)
+        return false, "helper_start_exited"
+    end
+    if elapsed >= 6000 then
+        stop(false)
+        return false, "helper_pipe_timeout"
+    end
+    if elapsed < state.next_start_probe then return false end
+    state.next_start_probe = elapsed + 50
+    local full_pipe = "\\\\.\\pipe\\" .. state.pipe_name
+    local pipe = kernel32.CreateFileA(full_pipe, 0xC0000000, 0, nil, 3, 0, nil)
+    if handle_is_invalid(pipe) then
+        local error_code = tonumber(kernel32.GetLastError())
+        if error_code == 2 or error_code == 3 or error_code == 231 then return false end
+        stop(false)
+        return false, "helper_pipe_open_failed_" .. tostring(error_code)
+    end
+    state.pipe, state.started, state.starting = own_handle(pipe), true, false
+    local pending = state.pending_writes
+    state.pending_writes, state.pending_bytes, state.start_tick = {}, 0, nil
+    for _, data in ipairs(pending) do
+        local sent, error_code = write_data(data)
+        if not sent then stop(false) return false, error_code end
+    end
+    return true
+end
+
 function poll(max_events)
     local events = {}
+    if state.starting then
+        local ready, error_code = advance_background_start()
+        if not ready then
+            if error_code then events[1] = { "ERROR", error_code, "Could not start the IRC bridge." } end
+            return events
+        end
+    end
     if not state.started or handle_is_invalid(state.pipe) then return events end
     max_events = math.max(1, math.min(tonumber(max_events) or 32, 128))
     local read_budget = 16384
@@ -339,8 +399,10 @@ function stop(send_quit)
     state.pipe_name = nil
     state.read_buffer = ""
     state.started = false
+    state.starting, state.start_tick, state.next_start_probe = false, nil, nil
+    state.pending_writes, state.pending_bytes = {}, 0
 end
 
 function is_started()
-    return state.started == true
+    return state.started == true or state.starting == true
 end

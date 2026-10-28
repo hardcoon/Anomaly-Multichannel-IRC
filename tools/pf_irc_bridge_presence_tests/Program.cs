@@ -53,7 +53,12 @@ var serverTask = Task.Run(async () =>
         received.Enqueue(line);
         if (line == "CAP END") await Irc(":fake.server 001 Tester :Welcome");
         else if (line.StartsWith("JOIN #"))
-            await Irc($":Tester!user@localhost JOIN :{line[5..].Split(' ')[0]}");
+        {
+            var channel = line[5..].Split(' ')[0];
+            await Irc($":Tester!user@localhost JOIN :{channel}");
+            await Irc($":fake.server 353 Tester = {channel} :{Volatile.Read(ref names)}");
+            await Irc($":fake.server 366 Tester {channel} :End of NAMES");
+        }
         else if (line.StartsWith("MODE #"))
             await Irc($":fake.server 324 Tester {line[5..]} +nt");
         else if (line.StartsWith("NAMES #"))

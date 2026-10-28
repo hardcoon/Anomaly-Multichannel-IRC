@@ -613,14 +613,77 @@ internal static class Program
 									ConnectionProfile profile;
 									switch (fields[0].ToUpperInvariant())
 									{
+									case "CREDENTIALS_LOAD":
+									{
+										string request = fields.Length > 1 ? fields[1] : string.Empty;
+										try
+										{
+											if (fields.Length != 5 || !int.TryParse(fields[3], out int credentialPort))
+												throw new IOException("Invalid credential request.");
+											string? password = new CredentialStore().Load(fields[2], credentialPort, fields[4]);
+											// Current-user-only named pipe. Never buffer or echo this as a chat event.
+											await emitter.EmitAsync(new[] { "CREDENTIALS", request, password ?? "", "" });
+										}
+										catch (Exception credentialError)
+										{
+											CredentialStore.LogFailure("load", credentialError);
+											await emitter.EmitAsync(new[] { "CREDENTIALS", request, "", "credentials_unavailable" });
+										}
+										break;
+									}
+									case "CONNECT_AUTH":
 									case "CONNECT":
 									{
-										if (!ConnectionProfile.TryParse(fields, out profile, out string error2) || (object)profile == null)
+										bool withAuth = fields[0].Equals("CONNECT_AUTH", StringComparison.OrdinalIgnoreCase);
+										string[] profileFields = withAuth && fields.Length >= 2 ? fields[..^2] : fields;
+										if (!ConnectionProfile.TryParse(profileFields, out profile, out string error2) || (object)profile == null)
 										{
 											await emitter.EmitAsync(new string[3] { "ERROR", "profile_invalid", error2 });
 										}
 										else
 										{
+											SaslCredentials? credentials = null;
+											CredentialStore? store = null;
+											try
+											{
+												if (withAuth)
+												{
+													string password = fields[^2];
+													string mode = fields[^1];
+													if (mode != "auto" && mode != "none" && mode != "memory" && mode != "save")
+														throw new PermanentIrcException("sasl_password_invalid", "Invalid password login options.");
+													DiagnosticLog.Write("credential_login", $"mode={mode} password_supplied={password.Length != 0} tls={profile.UseTls}");
+													if (mode == "auto")
+													{
+														store = new CredentialStore();
+														password = store.Load(profile.Address, profile.Port, profile.Nick) ?? "";
+													}
+													if (password.Length != 0 && mode != "none")
+													{
+														if (!profile.UseTls) throw new PermanentIrcException("sasl_tls_required", "Password login requires TLS.");
+														credentials = new SaslCredentials(profile.Nick, password, mode == "save" || mode == "auto");
+													}
+													DiagnosticLog.Write("account_auth_selection", $"mode={mode} sasl={credentials != null}");
+													if (mode == "memory")
+													{
+														// Explicit password login without Remember forgets the old value.
+														// A guest login must never erase the account's saved password.
+														try { new CredentialStore().Delete(profile.Address, profile.Port, profile.Nick); }
+														catch (Exception cleanupError) { CredentialStore.LogFailure("forget", cleanupError); }
+													}
+												}
+											}
+											catch (PermanentIrcException authError)
+											{
+												await emitter.EmitAsync(new[] { "ERROR", authError.Code, authError.Message });
+												break;
+											}
+											catch (Exception credentialError)
+											{
+												CredentialStore.LogFailure("resolve", credentialError);
+												await emitter.EmitAsync(new[] { "ERROR", "credentials_unavailable", "Saved account credentials could not be accessed." });
+												break;
+												}
 											if (options.IdentityPath != null)
 											{
 												try
@@ -639,7 +702,7 @@ internal static class Program
 													break;
 												}
 											}
-											if (session != null && session.MatchesProfile(profile) && !session.IsFinished)
+											if (session != null && session.MatchesProfile(profile) && session.MatchesCredentials(credentials) && !session.IsFinished)
 											{
 												DiagnosticLog.Write("connect_idempotent", "active profile retained");
 												await session.EmitResumeSnapshotAsync();
@@ -651,7 +714,21 @@ internal static class Program
 													DiagnosticLog.Write("connect_replace", session.IsFinished ? "previous session finished; starting an explicit new attempt" : "profile changed; stopping previous session");
 													await session.DisposeAsync();
 												}
-												session = new IrcSession(profile, bridgeSettings, emitter.EmitAsync);
+												// The command-local profile is cleared below the switch. Capture
+												// immutable storage coordinates for the later SASL success callback.
+												string credentialAddress = profile.Address;
+												int credentialPort = profile.Port;
+												session = new IrcSession(profile, bridgeSettings, emitter.EmitAsync, credentials, async () =>
+												{
+													DiagnosticLog.Write("account_authenticated", "method=sasl");
+													if (credentials?.Remember != true) return;
+													try { (store ?? new CredentialStore()).Save(credentialAddress, credentialPort, credentials.Account, credentials.Password); }
+													catch (Exception credentialError)
+													{
+														CredentialStore.LogFailure("save", credentialError);
+														await emitter.EmitAsync(new[] { "WARNING", "credentials_save_failed", "Signed in, but the password could not be saved." });
+													}
+												});
 												session.Start();
 											}
 										}

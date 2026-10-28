@@ -104,21 +104,66 @@ Check the result after applying it:
 Mode `+k` does not encrypt messages. Connection encryption is provided by TLS
 on port `6697`.
 
+### Protect operator privileges: SECURE
+
+When everyone leaves and the channel is recreated on the next join, the server
+may briefly grant the first user operator status `@`. This does not make them
+the owner of the registered channel. MLOCK enforces modes and the key; it does
+not manage operator privileges by itself.
+
+While identified to the owner's account, explicitly enable protection for each
+of your channels:
+
+```text
+/msg ChanServ SET #channel-name SECURE ON
+```
+
+**What this does:** while services are available, ChanServ removes unauthorized
+operator privileges from users who lack the corresponding channel access.
+SECURE alone does not require ordinary players to register an account: it
+protects channel management privileges rather than restricting who can join.
+According to the [HybridIRC documentation](https://wiki.hybridirc.com/w/Creating_your_own_chat#SET_SECURE),
+SECURE is enabled by default when a channel is registered; issuing the command
+explicitly confirms the setting. Check the flag with
+`/msg ChanServ INFO #channel-name`.
+
+SECURE is a server-side ChanServ setting. Do not add it to `required_modes_N`
+or the `/mode` command: the addon's required modes remain `knst`.
+
+### Does ChanServ need to be present in the channel?
+
+Its presence is controlled by a separate, optional setting:
+
+```text
+/msg ChanServ SET #channel-name GUARD ON
+```
+
+While ChanServ remains in the channel, it does not become empty when all players
+leave, so its current state is retained. Without that presence, a registered
+channel still retains its owner, and available services restore the MLOCK modes
+and key when the channel is recreated. These settings serve different purposes:
+
+- `MLOCK` — enforce modes and the key;
+- `SECURE` — remove unauthorized operator privileges;
+- `GUARD` — have ChanServ join the channel.
+
+See the [official SECURE, GUARD, and MLOCK reference](https://www.hybridirc.com/help/services/).
+
 ### Modes you should not enable
 
-- Do not enable `+R` (“registered users only”): the current bridge does not send
-  a NickServ password or perform SASL authentication, so the server may reject
-  it from such a channel.
+- Do not enable `+R` (“registered users only”) if players without accounts must
+  be able to join. This restriction requires signing in to a registered account,
+  through SASL. The addon supports this: enter your account password on the sign-in
+  page. Leaving it empty uses a guest connection, which the server blocks from `+R`.
 - Do not enable `+m` unless the in-game nickname is granted `+v` or `+o` in
   advance. An ordinary member cannot send messages in a moderated channel.
 - For a public channel without a key or secret status, use `+nt`. Leave the
   channel key empty in the addon and set the required modes to `nt`.
 
 The owner's account is required to administer the channel through
-NickServ/ChanServ. Until the bridge supports SASL, use a separate available
-nickname for the game connection, such as the fictional `ZoneFox_731_PDA`, and
-make administrative changes from the webchat while identified to the owner's
-account.
+NickServ/ChanServ. Make administrative changes from an external client while
+identified to the owner's account. For in-game SASL setup, see the
+[password sign-in guide](PASSWORD_LOGIN_EN.md).
 
 ## 3. Add the channel through the PDA settings
 
@@ -184,7 +229,7 @@ channel_3 = #anomaly-my-community
 key_3 = MY_CHANNEL_KEY
 require_registered_channel_3 = true
 required_modes_3 = knst
-store_history_3 = false
+store_history_3 = true
 ```
 
 Configuration rules:
@@ -199,8 +244,9 @@ Configuration rules:
   channels.
 
 `store_history_N = true` enables the local log for that channel; `false` keeps
-only the bounded in-memory window for the current game session. Start new
-channels with `false`. When `primary` and `backup` are fallback connections to
+only the bounded in-memory window for the current game session. All manually added channels, including temporary channels, save history by
+default. Re-adding a temporary channel restores its history, which can be
+cleared manually. When `primary` and `backup` are fallback connections to
 the same network, set `history_namespace = hybridirc` in both
 `[profile_*_default]` sections so they share one channel log. The global
 `history_window_messages` (50–1000) and `store_private_history` settings live
