@@ -37,6 +37,9 @@ F9 не заменяет уже работающий EXE моста. Контр�
 
 ## Документация
 
+- справочник параметров конфигов и настройка вкладки КПК:
+  [на русском](docs/CONFIGURATION_RU.md) |
+  [на английском](docs/CONFIGURATION_EN.md);
 - регистрация аккаунта HybridIRC: [на русском](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_RU.md) |
   [на английском](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_EN.md);
 - создание защищённого канала и добавление его в профили аддона:
