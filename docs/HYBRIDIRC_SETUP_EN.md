@@ -215,6 +215,45 @@ After editing the bundled LTX file, fully restart the game and press “Restore
 profiles” in the IRC settings to load the bundled profiles again. Custom user
 profiles are not deleted.
 
+## 5. Customize the Away text for your modpack
+
+Modders can change the Away text seen by other IRC clients, for example in a
+WHOIS response. This is not a channel message or a nickname change. Automatic
+Online/Away switching continues to work as before.
+
+Open the bridge configuration file, not the profile file:
+
+```text
+gamedata/configs/pf_irc_chat_runtime.ltx
+```
+
+Edit `away_message` in the existing `[bridge]` section:
+
+```ini
+[bridge]
+away_message = Playing My Modpack
+```
+
+`Playing My Modpack` is a fictional example: replace it with your modpack name.
+The shipped value is `Playing Anomaly`. This setting applies to every profile;
+it does not require rebuilding the EXE, editing Lua, or configuring the IRC server.
+
+Rules:
+
+- save this file as UTF-8 when using non-ASCII characters;
+- use one nonempty line, at most 300 UTF-8 bytes (not necessarily 300 letters);
+- control characters are not allowed; `;` begins an LTX comment;
+- a missing, empty, or invalid value falls back to `Playing Anomaly`; an empty
+  string does not disable Away;
+- edit the existing line instead of adding a second `[bridge]` section;
+- this setting does not belong in `[general_default]` or `[profile_*_default]`.
+
+Apply the change by manually disconnecting IRC with the power button and
+authorizing again, or by fully restarting the game. The setting is read when
+the bridge process starts: F9 and automatic reconnects do not reload it.
+“Restore profiles” is not needed. Always fully restart the game after replacing
+the bridge EXE during an addon update.
+
 ## Official HybridIRC documentation
 
 - [HybridIRC help centre](https://www.hybridirc.com/help/);

@@ -55,6 +55,11 @@ heartbeat_missed_limit = 3
 ; значение заменяется новым, после задержки отправляется только итоговый статус.
 presence_debounce_ms = 3000
 
+; Away text visible in other IRC clients. Customize for your modpack.
+; One non-empty line, up to 300 UTF-8 bytes, no control characters.
+; Missing/invalid value falls back to Playing Anomaly. Reconnect to apply.
+away_message = Playing Anomaly
+
 ; ---------- Повторное подключение ------------------------------------------
 ; Задержки между попытками reconnect в секундах. Используются слева направо,
 ; затем последнее значение повторяется. От 1 до 16 значений, каждое 1..3600.

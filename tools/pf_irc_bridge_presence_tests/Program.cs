@@ -9,8 +9,13 @@ using System.Threading.Channels;
 
 var bridgePath = Path.GetFullPath(args[0]);
 var baseline = args.Contains("--baseline");
+var awayOption = Array.IndexOf(args, "--away-message");
+var expectedAway = awayOption >= 0 ? args[awayOption + 1] : "Playing Anomaly";
 var runRoot = Path.Combine(Path.GetDirectoryName(typeof(Program).Assembly.Location)!, "runs", Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(runRoot);
+var configPath = Path.Combine(runRoot, "runtime.ltx");
+File.WriteAllText(configPath, "[bridge]\npresence_debounce_ms = 100\n" +
+    (awayOption >= 0 ? "away_message = " + expectedAway + "\n" : ""), new UTF8Encoding(false));
 var pipeName = "pf_irc_chat_presence_" + Guid.NewGuid().ToString("N");
 using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -71,7 +76,7 @@ using var process = Process.Start(new ProcessStartInfo(bridgePath)
 {
     UseShellExecute = false, CreateNoWindow = true,
     ArgumentList = { "--pipe", pipeName, "--identity", Path.Combine(runRoot, "identity.ltx"),
-        "--log", Path.Combine(runRoot, "bridge.log") }
+        "--log", Path.Combine(runRoot, "bridge.log"), "--config", configPath }
 }) ?? throw new Exception("Could not launch bridge");
 
 try
@@ -113,6 +118,17 @@ try
             if (DateTime.UtcNow >= deadline) throw new Exception("Expected WHOIS request was not sent: " + nick);
             await Task.Delay(10, stop.Token);
         }
+    }
+
+    async Task OutgoingCommand(string command, int expectedCount)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (received.Count(line => line == command) < expectedCount)
+        {
+            if (DateTime.UtcNow >= deadline) throw new Exception("Missing outgoing command: " + command);
+            await Task.Delay(10, stop.Token);
+        }
+        checks++;
     }
 
     async Task ExpectPresence(string nick, string expected)
@@ -247,7 +263,14 @@ try
     await WhoisRequest("RenamedPeer", 3);
     await Irc(":fake.server 318 Tester RenamedPeer :End of WHOIS");
     await ExpectPresence("RenamedPeer", "online");
-    Console.WriteLine($"PASS: {checks} packaged IPC presence checks; delayed snapshots, two channels, completed/partial WHOIS, live AWAY races, NICK and QUIT cleanup. Logs: {runRoot}");
+    await writer.WriteLineAsync(Encode("SET_PRESENCE", "away"));
+    await OutgoingCommand("AWAY :" + expectedAway, 1);
+    await writer.WriteLineAsync(Encode("SET_PRESENCE", "online"));
+    await OutgoingCommand("AWAY", 2); // initial Online registration plus this return
+    await writer.WriteLineAsync(Encode("SET_PRESENCE", "away"));
+    await OutgoingCommand("AWAY :" + expectedAway, 2);
+    if (received.Any(line => line == "AWAY :Playing GRA")) throw new Exception("Legacy hardcoded Away reason was sent");
+    Console.WriteLine($"PASS: {checks} packaged IPC presence checks; snapshots, two channels, WHOIS/AWAY races, NICK/QUIT cleanup and configured Away reason. Logs: {runRoot}");
 }
 catch (Exception e) when (baseline && e.Message.Contains("expected away, got online"))
 {
