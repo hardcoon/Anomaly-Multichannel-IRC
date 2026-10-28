@@ -1,0 +1,313 @@
+[Русский](CONFIGURATION_RU.md) | [English](CONFIGURATION_EN.md)
+
+# IRC configuration and PDA tab customization
+
+A modder reference for Anomaly-Multichannel-IRC v0.2.2. It covers the existing
+settings shared by the standard and SQLite variants: connections, channels,
+history, notifications, Away text, the command menu, and the PDA tab.
+
+All paths are relative to the addon folder. Example addresses, channels, and
+keys are fictional; replace them before use.
+
+## Configuration files
+
+| File | Purpose |
+| --- | --- |
+| [pf_irc_chat_profiles.ltx](../gamedata/configs/pf_irc_chat_profiles.ltx) | Profiles, channels, history, and initial notification settings. |
+| [pf_irc_chat_runtime.ltx](../gamedata/configs/pf_irc_chat_runtime.ltx) | Bridge settings and the command menu. |
+| [Russian localization](../gamedata/configs/text/rus/st_pf_irc_chat.xml) | Russian tab name, hint, and labels. |
+| [English localization](../gamedata/configs/text/eng/st_pf_irc_chat.xml) | English labels. |
+| [modxml_pf_irc_pda.script](../gamedata/scripts/modxml_pf_irc_pda.script) | Injects and positions the tab without replacing the stock pda.xml. |
+| [pda_irc_chat_16.xml](../gamedata/configs/ui/pda_irc_chat_16.xml) | Layout of the chat and settings pages. |
+
+Use `true`/`false` for LTX switches and commas for lists. A semicolon `;`
+starts a comment. Keep the technical parameter names unchanged.
+
+For channel creation and ChanServ configuration, see the
+[HybridIRC setup guide](HYBRIDIRC_SETUP_EN.md). Account registration has a
+[separate guide](HYBRIDIRC_ACCOUNT_REGISTRATION_EN.md).
+
+## General settings
+
+File: `gamedata/configs/pf_irc_chat_profiles.ltx`, section `[general_default]`.
+
+| Parameter | Purpose |
+| --- | --- |
+| `auto_login` | Authorize automatically when the PDA is first opened after loading the game. Default: `false`. |
+| `active_profile` | Initially selected profile name, such as `primary`. |
+| `notify_public_messages` | Notifications for channel messages. Default: `true`. |
+| `sound_public_messages` | Sound for channel messages. Default: `false`. |
+| `notify_private_messages` | Notifications for private messages and `@` mentions. Default: `true`. |
+| `sound_private_messages` | Sound for private messages and `@` mentions. Default: `true`. |
+| `history_window_messages` | Maximum messages in the loaded window: 50–1000, default 150. This does not limit the size of stored history. |
+| `store_private_history` | Store private conversation history. Default: `true`. Setting it to `false` also deletes previously stored private history. |
+
+Popup notifications and sounds are suppressed while the chat tab is open:
+the player can already see the messages.
+
+## Connection profiles
+
+A profile section is named `[profile_NAME_default]`, for example
+`[profile_primary_default]` or `[profile_community_default]`.
+
+| Parameter | Purpose |
+| --- | --- |
+| `deletable` | Allow deleting the profile and its channels through the UI. `false` blocks UI deletion, not manual file editing. |
+| `address` | IRC hostname, without an https:// scheme, port, or channel name. |
+| `port` | Connection port, 1–65535. Bundled profiles use 6697. |
+| `tls` | Encrypt the connection and validate the server certificate. |
+| `encoding` | IRC message encoding: `utf-8`/`utf8` or `windows-1251`/`cp1251`. Normally keep `utf-8`. This does not set the LTX file encoding. |
+| `nick` | Initial profile nickname. Leave blank so players choose their own names; do not assign one shared nickname to everyone. |
+| `history_namespace` | History storage namespace. Use Latin letters, digits, `_` and `-`; names are normalized to lowercase. Example: `my-modpack`. |
+
+The same namespace lets fallback profiles for one network share history.
+Use different namespaces for unrelated networks, otherwise identically named
+conversations share the same storage space. A missing namespace defaults to
+the profile name.
+
+`primary` and `backup` are profile names, not automatic failover instructions.
+Configure automatic server rotation with `failover_*`.
+
+### Adding your own profile
+
+Add the following to the same file:
+
+```ini
+[profile_community_default]
+deletable = true
+address = irc.example.org
+port = 6697
+tls = true
+encoding = utf-8
+nick =
+history_namespace = my-modpack
+
+[channels_community_default]
+count = 1
+channel_1 = #my-modpack
+key_1 = CHANGE_ME
+require_registered_channel_1 = true
+required_modes_1 = knst
+store_history_1 = true
+```
+
+Select it initially by setting `active_profile = community` in
+`[general_default]`. The hostname `irc.example.org` and key `CHANGE_ME` are
+placeholders, not working connection settings.
+
+## Profile channels
+
+Use the matching profile name in `[channels_NAME_default]`.
+In the parameters below, `N` is the channel index.
+
+| Parameter | Purpose |
+| --- | --- |
+| `count` | Number of channels, up to 16. Initial connection requires at least one channel. Number entries consecutively from 1 through count. |
+| `channel_N` | Channel name including `#`. |
+| `key_N` | Join key. Leave blank for a channel without a key. This is not a NickServ password. |
+| `require_registered_channel_N` | Check channel registration with ChanServ and refuse unregistered channels. This does not require players to register their nicknames. |
+| `required_modes_N` | Modes the channel must have. Use letters only, without `+` or a key. |
+| `store_history_N` | Store channel history locally. `false` retains only the bounded window for the current session. |
+
+Every index needs `channel_N`, `key_N`, `require_registered_channel_N`,
+`required_modes_N`, and `store_history_N`.
+
+| Mode | Meaning |
+| --- | --- |
+| `k` | Join key required. |
+| `n` | No messages from users outside the channel. |
+| `s` | Secret channel. |
+| `t` | Only privileged members can change the topic. |
+
+`required_modes_N = knst` checks modes; it does not set them on the server.
+Configure the channel through ChanServ and an external IRC client first.
+
+Keys are stored locally without encryption. Do not reuse an account password
+or another service's password as a channel key.
+
+## Message history
+
+The standard variant uses separate `.log` files, while the SQLite variant uses
+a database. Storage options are the same; switching variants does not migrate
+old logs.
+
+- `history_window_messages` limits the loaded window, not all saved history.
+- Pages contain 50 messages.
+- Matching `history_namespace` values share history between profiles.
+- Newly created user channels and temporary channels do not store history by default.
+- Disabling `store_history_N` deletes the saved channel history when no profile
+  in the same namespace still enables storage for that channel.
+- `store_private_history = false` deletes saved private conversation history.
+
+Back up any history you want to retain before disabling storage.
+
+## Away status
+
+File: `gamedata/configs/pf_irc_chat_runtime.ltx`, existing `[bridge]` section:
+
+```ini
+[bridge]
+away_message = Playing My Modpack
+presence_debounce_ms = 3000
+```
+
+| Parameter | Purpose |
+| --- | --- |
+| `away_message` | Away text visible to other IRC clients. Default: `Playing Anomaly`. |
+| `presence_debounce_ms` | Presence update delay: 100–60000 ms, default 3000. Rapid changes are combined into the final status. |
+
+The client goes Online while the player views the chat and Away after leaving
+it. Custom text does not disable this behavior or send a channel message.
+
+Use one nonempty line of at most 300 UTF-8 bytes without control characters.
+A semicolon starts a comment. Missing, empty, or invalid values fall back to
+`Playing Anomaly`; an empty line does not disable Away.
+
+Save the runtime LTX as UTF-8 when using non-ASCII characters. Do not put this
+setting in the profile file or add a second `[bridge]` section.
+
+Manually disconnect IRC with the power button and authorize again, or fully
+restart the game. F9 and automatic reconnects do not reload settings in an
+already running bridge process.
+
+## Fallback servers
+
+Use the same `[bridge]` section.
+
+| Parameter | Purpose |
+| --- | --- |
+| `failover_enabled` | Rotate through fallback servers automatically. Default: `false`. |
+| `failover_primary` | Primary hostname for which rotation is allowed. Must match the active profile hostname. |
+| `failover_nodes` | Comma-separated fallback hostnames, up to 16 unique entries. |
+
+Fallbacks must belong to the same IRC network: port, TLS, nickname, channels,
+and keys remain those of the active profile. Explicitly fill in the primary
+and fallback hosts when enabling failover. Empty or invalid values may fall
+back to built-in default hosts; use `failover_enabled = false` to disable it.
+
+## Connection monitoring and reconnects
+
+These `[bridge]` options can normally keep their shipped values.
+
+| Parameter | Purpose and accepted values |
+| --- | --- |
+| `heartbeat_enabled` | Check the connection using service PINGs. Default: `true`. |
+| `heartbeat_idle_seconds` | Seconds without incoming traffic before sending a PING: 1–3600, default 60. |
+| `heartbeat_reply_timeout_seconds` | Seconds to wait for the reply: 1–3600, default 60. |
+| `heartbeat_missed_limit` | Missed control replies before reconnecting: 1–10, default 3. |
+| `reconnect_delays_seconds` | Reconnection delays: 1–16 comma-separated values of 1–3600 seconds each. Default: `15, 30, 60, 120, 300`; the last repeats. |
+| `stable_connection_seconds` | Seconds a ready session must remain stable to reset the delay ladder: 1–3600, default 300. |
+| `connect_timeout_seconds` | Timeout of one TCP connection attempt: 1–300 seconds, default 15. Not a channel-verification timeout. |
+| `initial_connect_retries` | Extra attempts after a temporary failure before the first successful connection: 0–5, default 1. |
+| `initial_connect_retry_delay_seconds` | Delay between those initial attempts: 1–30 seconds, default 1. |
+
+Heartbeat does not publish channel messages. Server PINGs receive replies
+regardless of whether the client's own heartbeat is enabled. More retries
+do not fix certificate errors or invalid connection settings.
+
+## Command menu
+
+File: `gamedata/configs/pf_irc_chat_runtime.ltx`.
+
+```ini
+[commands]
+order = channel, query, unmute, mute, close, clear
+```
+
+| ID | Action |
+| --- | --- |
+| `channel` | Return from a private conversation to a channel. |
+| `query` | Open a private conversation with a nickname. |
+| `unmute` | Remove a local mute. |
+| `mute` | Apply a local mute. |
+| `close` | Close the current private conversation. |
+| `clear` | Clear the selected conversation's local history. |
+
+`order` sets the menu sequence. Omitted known IDs are appended; unknown IDs
+are ignored. Hide a menu item using `enabled = false`.
+
+```ini
+[command_query]
+enabled = true
+scope = all
+insert = /query
+append_space = true
+```
+
+| Parameter in command_ID | Purpose |
+| --- | --- |
+| `enabled` | Show the menu item. |
+| `scope` | `all` for channels and private conversations; `private` for private conversations only. No other scope is currently supported. |
+| `insert` | Text inserted into the composer. Must start with the matching command, such as `/query`. |
+| `append_space` | Append a space so an argument can be entered conveniently. |
+
+These configure the menu, not server permissions or manual command availability.
+An LTX section alone cannot add a new executable command.
+
+## PDA tab name
+
+In `gamedata/configs/text/rus/st_pf_irc_chat.xml`, change only the text content:
+
+```xml
+<string id="pf_irc_tab"><text>Общий чат</text></string>
+<string id="pf_irc_tab_hint"><text>Чат сообщества сборки</text></string>
+```
+
+In `gamedata/configs/text/eng/st_pf_irc_chat.xml`:
+
+```xml
+<string id="pf_irc_tab"><text>Community Chat</text></string>
+<string id="pf_irc_tab_hint"><text>Modpack community chat</text></string>
+```
+
+`pf_irc_tab` is the button name and `pf_irc_tab_hint` its tooltip. Preserve
+the string IDs and choose a short name. Save localization XML as Windows-1251,
+matching its declaration; do not write UTF-8 under a windows-1251 declaration.
+
+Renaming does not require editing Lua or the stock `pda.xml`.
+
+## PDA tab position
+
+In `gamedata/scripts/modxml_pf_irc_pda.script`, `CHAT_BUTTON` defines the button:
+
+| Attribute | Current value | Purpose |
+| --- | --- | --- |
+| `x` | 539 | Horizontal position within the tab strip. |
+| `y` | 0 | Vertical position. |
+| `width` | 88 | Button width. |
+| `height` | 27 | Button height. |
+
+When resizing the button, adjust its nested `<text>` dimensions too.
+When rearranging tabs, account for `BUTTON_LAYOUT` positions of other buttons
+and the outer `tab` container dimensions. These are script values, not LTX options.
+
+Keep the technical ID `eptChat` unchanged: scripts use it to identify the chat
+page. Edit the page content in `gamedata/configs/ui/pda_irc_chat_16.xml`.
+
+## Applying changes
+
+| Change | How to apply |
+| --- | --- |
+| Bundled profiles and channels | Fully restart, then use Restore profiles for an existing user configuration. |
+| General defaults | Used when the user configuration is created. Existing general preferences are not automatically reset. |
+| Bridge settings | Manually disconnect IRC and authorize again, or fully restart the game. F9 and automatic reconnects are not enough. |
+| Command menu | Close and reopen the Commands menu. |
+| Localization, XML, Lua, textures, or EXE | Fully restart the game. |
+
+Working user preferences are stored at:
+
+```text
+$app_data_root$/pf_irc_chat_multichannel/profiles.ltx
+```
+
+These take precedence over bundled defaults. Restore profiles restores bundled
+connections and channels but retains general preferences, custom profiles,
+and previously chosen nicknames. The user file uses `[general]` and profile/channel
+sections without the `_default` suffix. Edit working files only with the game
+closed and after making a backup.
+
+Use a separate test appdata for first-launch checks. Do not distribute personal
+settings, history, mute lists, or other user data.
+
+History page size, the F9 queue limit, and technical identifiers are not
+separate configurable LTX settings.

@@ -6,6 +6,9 @@ protect it, and then add it to the PDA IRC chat.
 You need a registered HybridIRC account before you begin. Account registration
 is covered in a [separate guide](HYBRIDIRC_ACCOUNT_REGISTRATION_EN.md).
 
+For all configuration parameters, Away settings, history, and PDA tab customization,
+see the [modder configuration reference](CONFIGURATION_EN.md).
+
 ## What you need
 
 - a verified HybridIRC account identified through NickServ;

@@ -38,6 +38,9 @@ checksums are attached to the release as `SHA256SUMS.txt`.
 
 ## Documentation
 
+- configuration reference and PDA tab customization:
+  [English](docs/CONFIGURATION_EN.md) |
+  [Russian](docs/CONFIGURATION_RU.md);
 - registering a HybridIRC account: [English](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_EN.md) |
   [Russian](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_RU.md);
 - creating a protected channel and adding it to the addon profiles:
