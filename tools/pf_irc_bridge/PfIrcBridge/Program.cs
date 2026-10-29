@@ -394,6 +394,7 @@ internal static class Program
 		IpcEmitter emitter;
 		SemaphoreSlim sessionLock;
 		IrcSession session;
+		RegistrationSession? registration = null;
 		try
 		{
 			cancellationToken = lifetime.Token;
@@ -470,6 +471,7 @@ internal static class Program
 						await sessionLock.WaitAsync();
 						try
 						{
+							if (registration != null) { await registration.DisposeAsync(); registration = null; }
 							if (session != null)
 							{
 								await session.DisposeAsync();
@@ -524,7 +526,11 @@ internal static class Program
 			await sessionLock.WaitAsync(cancellationToken);
 			try
 			{
-				if (session == null)
+				if (registration != null)
+				{
+					await registration.SnapshotAsync();
+				}
+				else if (session == null)
 				{
 					await emitter.EmitAsync(new string[2] { "SESSION", "none" });
 				}
@@ -613,6 +619,46 @@ internal static class Program
 									ConnectionProfile profile;
 									switch (fields[0].ToUpperInvariant())
 									{
+									case "REGISTRATION_CHECK":
+									case "REGISTRATION_STEP":
+									case "REGISTRATION_SUBMIT":
+									case "REGISTRATION_CONFIRM":
+									case "REGISTRATION_STATUS":
+									{
+									    try
+									    {
+									        if (fields[0] == "REGISTRATION_CHECK")
+									        {
+									            if (session != null && !session.IsFinished)
+									                throw new InvalidOperationException("An IRC chat session is active.");
+									            if (!ConnectionProfile.TryRegistration(fields, out var registrationProfile, out _) || registrationProfile == null)
+									                throw new PermanentIrcException("reg_request_invalid", "Invalid registration profile.");
+									            if (registration == null || !registration.Matches(registrationProfile, fields[1]))
+									            {
+									                var rules = RegistrationRules.Load(options.ConfigPath, fields[1]);
+									                if (registration != null) await registration.DisposeAsync();
+									                registration = new RegistrationSession(registrationProfile, fields[1], rules, emitter.EmitAsync);
+									            }
+									            await registration.CheckAsync(fields[6]);
+									        }
+									        else if (registration == null)
+									        {
+									            await emitter.EmitAsync(new[] { "REGISTRATION_STATE", "none" });
+									        }
+									        else if (fields[0] == "REGISTRATION_STEP" && fields.Length == 2) await registration.StepAsync(fields[1]);
+									        else if (fields[0] == "REGISTRATION_SUBMIT" && fields.Length == 4 && ConnectionProfile.TryBool(fields[3], out bool rememberRegistration))
+									            await registration.SubmitAsync(fields[1], fields[2], rememberRegistration);
+									        else if (fields[0] == "REGISTRATION_CONFIRM" && fields.Length == 2) await registration.ConfirmAsync(fields[1]);
+									        else if (fields[0] == "REGISTRATION_STATUS" && fields.Length == 1) await registration.SnapshotAsync();
+									        else throw new PermanentIrcException("reg_request_invalid", "Invalid registration request.");
+									    }
+									    catch (Exception error)
+									    {
+									        DiagnosticLog.Write("registration_request_failed", error.GetType().Name);
+									        await emitter.EmitAsync(new[] { "REGISTRATION_ERROR", error is PermanentIrcException requestError ? requestError.Code : error is InvalidDataException ? "reg_config_invalid" : "reg_connection_failed" });
+									    }
+									    break;
+									}
 									case "CREDENTIALS_LOAD":
 									{
 										string request = fields.Length > 1 ? fields[1] : string.Empty;
@@ -631,10 +677,12 @@ internal static class Program
 										}
 										break;
 									}
+									case "REGISTRATION_LOGIN":
 									case "CONNECT_AUTH":
 									case "CONNECT":
 									{
 										bool withAuth = fields[0].Equals("CONNECT_AUTH", StringComparison.OrdinalIgnoreCase);
+										bool registrationLogin = fields[0].Equals("REGISTRATION_LOGIN", StringComparison.OrdinalIgnoreCase);
 										string[] profileFields = withAuth && fields.Length >= 2 ? fields[..^2] : fields;
 										if (!ConnectionProfile.TryParse(profileFields, out profile, out string error2) || (object)profile == null)
 										{
@@ -646,7 +694,12 @@ internal static class Program
 											CredentialStore? store = null;
 											try
 											{
-												if (withAuth)
+												if (registrationLogin)
+                                                {
+                                                    if (registration == null) throw new PermanentIrcException("reg_not_confirmed", "Registration is not confirmed.");
+                                                    credentials = registration.Credentials(profile);
+                                                }
+                                                else if (withAuth)
 												{
 													string password = fields[^2];
 													string mode = fields[^1];
@@ -684,6 +737,11 @@ internal static class Program
 												await emitter.EmitAsync(new[] { "ERROR", "credentials_unavailable", "Saved account credentials could not be accessed." });
 												break;
 												}
+											if (registration != null)
+                                            {
+                                                await registration.DisposeAsync();
+                                                registration = null;
+                                            }
 											if (options.IdentityPath != null)
 											{
 												try
@@ -739,6 +797,10 @@ internal static class Program
 										{
 											await emitter.EmitAsync(new string[3] { "ERROR", "resume_invalid", "RESUME takes no arguments." });
 										}
+										else if (registration != null)
+                                        {
+                                            await registration.SnapshotAsync();
+                                        }
 										else if (session == null)
 										{
 											await emitter.EmitAsync(new string[2] { "SESSION", "none" });
@@ -878,6 +940,7 @@ internal static class Program
 										break;
 									case "DISCONNECT":
 										DiagnosticLog.Write("manual_disconnect");
+										if (registration != null) { await registration.DisposeAsync(); registration = null; }
 										if (session != null)
 										{
 											await session.DisposeAsync();
@@ -894,6 +957,7 @@ internal static class Program
 										break;
 									case "QUIT":
 										DiagnosticLog.Write("game_quit");
+										if (registration != null) { await registration.DisposeAsync(); registration = null; }
 										if (session != null)
 										{
 											await session.DisposeAsync();

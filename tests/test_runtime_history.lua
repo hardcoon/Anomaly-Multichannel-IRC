@@ -103,6 +103,8 @@ setfenv(history_chunk, setmetatable(pf_irc_chat_history, { __index = _G }))
 history_chunk()
 
 local function load_runtime()
+    pf_irc_chat_registration = { is_busy=function() return false end, handle_event=function() return false end,
+        transport_error=function() return false end, finish_login=function() end }
     rawset(_G, "__pf_irc_chat_process_runtime_v3", nil)
     assert(loadfile(addon .. "\\gamedata\\scripts\\pf_irc_chat.script"))()
 end

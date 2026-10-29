@@ -1,6 +1,6 @@
 # pf_irc_bridge source
 
-Bridge **1.3.3**, bundled with addon **0.2.3**. Optional account sign-in uses
+Bridge **1.4.1**, bundled with addon **0.2.4**. Optional account sign-in uses
 SASL PLAIN over TLS before channel joins. Saved credentials live outside the
 game in `%LOCALAPPDATA%\AnomalyMultichannelIRC\credentials`, protected for
 the current Windows user. Passwords are excluded from diagnostics and history.
@@ -81,3 +81,5 @@ After packaging, test the real executable, named pipe handshake, and identity re
 ```powershell
 .\tools\test_pf_irc_bridge_packaged_identity.ps1
 ```
+
+In-game registration rules and reply templates: [EN](../../docs/REGISTRATION_CONFIGURATION_EN.md) / [RU](../../docs/REGISTRATION_CONFIGURATION_RU.md).

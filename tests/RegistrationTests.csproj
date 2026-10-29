@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net6.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <StartupObject>RegistrationTests</StartupObject>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>annotations</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="RegistrationTests.cs" />
+    <Compile Include="RegistrationPackagedTests.cs" />
+    <Compile Include="../tools/pf_irc_bridge/PfIrcBridge/*.cs" />
+  </ItemGroup>
+</Project>

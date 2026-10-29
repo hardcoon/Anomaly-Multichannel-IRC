@@ -1,0 +1,111 @@
+-- Registration state is separate from conversations, history and credential replies.
+local state = { opened = false, active = false, phase = "nickname", nick = "", revision = 0,
+    available = false, connected = false, remaining = 60, delay = 60, code = "", email = "", remember = true }
+local options_cache = nil
+local function trim(value) return (tostring(value or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
+local function enabled(value) value = trim(value):lower() return value == "true" or value == "1" or value == "yes" end
+local function touch() state.revision = state.revision + 1 end
+
+local function sections()
+    local path = getFS():update_path("$game_config$", "pf_irc_chat_registration.ini")
+    local file = io.open(path, "rb")
+    if not file then return {} end
+    local raw = file:read(65537) or ""
+    file:close()
+    if #raw > 65536 then return {} end
+    local result, current = {}, nil
+    for line in raw:gmatch("[^\r\n]+") do
+        line = trim(line:gsub("^\239\187\191", ""))
+        if line ~= "" and line:sub(1, 1) ~= ";" then
+            local section = line:match("^%[([^%]]+)%]$")
+            if section then current = section:lower() result[current] = result[current] or {}
+            elseif current then
+                local key, value = line:match("^([^=]+)=(.*)$")
+                if key then result[current][trim(key):lower()] = trim(value) end
+            end
+        end
+    end
+    return result
+end
+
+function options()
+    if not options_cache then options_cache = sections() end
+    local profile, name = pf_irc_chat_config.get_active_profile()
+    local values = options_cache
+    local service = values.profiles and values.profiles[tostring(name):lower()]
+    local config = service and values[service:lower()] or {}
+    local web = service and values[service:lower() .. ".web_fallback"] or {}
+    return { enabled = enabled(config.enabled), profile = profile, profile_name = name,
+        delay = math.max(0, math.min(3600, tonumber(config.register_min_connection_seconds) or 60)),
+        web_enabled = enabled(web.enabled), url = web.url or "", service = config.service or "" }
+end
+
+function get_state() return state end
+function is_busy() return state.opened or state.active end
+function is_open() return state.opened end
+
+function open(nick)
+    state.opened = true
+    local config = options()
+    if state.active and (state.profile_name ~= config.profile_name or not pf_irc_chat_transport.is_started()) then
+        state.active, state.available, state.connected = false, false, false
+        state.code, state.email = "", ""
+    end
+    if not state.active then
+        state.nick = trim(nick)
+        state.phase, state.delay, state.remaining = "nickname", config.delay, config.delay
+    end
+    if not config.enabled then state.code = "reg_config_invalid" end
+    touch()
+end
+
+function close() state.opened = false touch() end
+function finish_login() state.opened, state.active = false, false touch() end
+
+local function send(fields)
+    local started, error_code = pf_irc_chat_transport.start(true)
+    if started then started, error_code = pf_irc_chat_transport.send(fields) end
+    if not started then state.code = "reg_connection_failed" touch() return false, error_code end
+    return true
+end
+
+function check(nick)
+    local config = options()
+    if not config.enabled or not config.profile then state.code = "reg_config_invalid" touch() return false end
+    state.nick, state.profile_name = trim(nick), config.profile_name
+    state.active, state.available, state.code = true, false, "reg_connecting"
+    state.phase = "nickname"
+    touch()
+    local profile = config.profile
+    return send({ "REGISTRATION_CHECK", config.profile_name, profile.address,
+        tostring(profile.port), tostring(profile.tls == true), profile.encoding, state.nick })
+end
+
+function step(value) return send({ "REGISTRATION_STEP", value }) end
+function submit(password, email, remember)
+    return send({ "REGISTRATION_SUBMIT", tostring(password or ""), trim(email), tostring(remember == true) })
+end
+function confirm(command) return send({ "REGISTRATION_CONFIRM", trim(command) }) end
+
+function handle_event(fields)
+    if fields[1] == "REGISTRATION_ERROR" then state.code = fields[2] or "reg_connection_failed" touch() return true end
+    if fields[1] ~= "REGISTRATION_STATE" then return false end
+    if fields[2] == "none" then return true end
+    local opened = state.opened
+    if not state.active then opened = true end
+    state.active, state.opened = true, opened
+    state.profile_name, state.phase, state.nick = fields[3], fields[4], fields[5] or ""
+    state.available, state.connected = fields[6] == "true", fields[7] == "true"
+    state.remaining, state.delay = tonumber(fields[8]) or 60, tonumber(fields[9]) or 60
+    state.email, state.remember, state.code = fields[10] or "", fields[11] == "true", fields[12] or ""
+    state.service_reply = fields[14] or ""
+    touch()
+    return true
+end
+
+function transport_error()
+    if not is_busy() then return false end
+    state.connected, state.code = false, "reg_connection_failed"
+    touch()
+    return true
+end

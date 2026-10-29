@@ -45,25 +45,17 @@ print("PASS browser link: explicit click only, literal HTTP(S), UTF-16, no comma
 
 local f=assert(io.open(addon.."/gamedata/scripts/pf_irc_chat_pda.script","rb"))
 local source=f:read("*a") f:close()
-local url,scope,opened,released,message="https://example.invalid/register","login",true,0,""
-local env=setmetatable({pf_irc_chat_tab={},
-    pf_irc_chat_config={get_registration_url=function() return url end},
-    pf_irc_external_link={open=function(value) last_url=value return opened end},
-    translated=function(id) return id end,GetARGB=function() return 0 end
-},{__index=_G})
+local scope,opened,enabled="login",0,true
+local env=setmetatable({pf_irc_chat_tab={},pf_irc_chat_registration={options=function() return {enabled=enabled} end}},{__index=_G})
 local first=assert(source:find("function pf_irc_chat_tab:OpenRegistration(",1,true))
 local last=assert(source:find("\nfunction ",first+1,true))
 setfenv(assert(loadstring(source:sub(first,last-1))),env)()
-local tab=setmetatable({login_result={SetText=function(_,value) message=value end,
-    SetTextColor=function() end}},{__index=env.pf_irc_chat_tab})
+local tab=setmetatable({registration_view={open=function() opened=opened+1 end}},{__index=env.pf_irc_chat_tab})
 function tab:InputScope() return scope end
-function tab:ReleaseInlineInput() released=released+1 end
 tab:OpenRegistration()
-assert(last_url==url and released==1 and message=="")
-scope="chat" last_url=nil tab:OpenRegistration()
-assert(last_url==nil and released==1, "hidden login control opened a browser")
-scope="login" url="" tab:OpenRegistration()
-assert(last_url==nil and released==1, "disabled link tried to launch a browser")
-url="https://another.example.invalid/" opened=false tab:OpenRegistration()
-assert(last_url==url and message=="pf_irc_error_browser" and released==2)
-print("PASS Register action: configured destination, login-only, empty disables, localized launch error, no authorization/secret operations")
+assert(opened==1, "Register link did not open the in-game wizard")
+scope="chat" tab:OpenRegistration()
+assert(opened==1, "hidden login control opened registration")
+scope="login" enabled=false tab:OpenRegistration()
+assert(opened==1, "disabled registration was opened")
+print("PASS Register action: existing login link opens the wizard; browser remains an explicit fallback; scope/config gates preserved")

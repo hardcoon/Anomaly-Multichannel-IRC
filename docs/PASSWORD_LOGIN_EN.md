@@ -31,12 +31,10 @@ with at most three attempts. Manual typing or clearing cancels pending autofill.
 A password that was not saved must be entered again after disconnecting.
 
 Remember password sits below the password field on the left, with a plain
-Register text link on the right. In this interim version it opens
-`https://webchat.hybridirc.com/` in the default browser. Change `registration_url`
-under `[general_default]` in `gamedata/configs/pf_irc_chat_profiles.ltx` to use
-another address, or leave it empty to disable the link. Registration takes place
-in the external webchat; the game does not create an account. The guide below
-explains the steps. The Sign in button is centered below
+Register text link on the right. Since 0.2.4 it opens the separate
+in-game registration window. Service commands, the email-entry delay and the
+optional web fallback are configured in `pf_irc_chat_registration.ini`. See the
+[account guide](HYBRIDIRC_ACCOUNT_REGISTRATION_EN.md) for the steps. The Sign in button is centered below
 this row, with Automatic login underneath. The checkbox and its caption are
 centered together for each language. Clicking a checkbox caption also toggles
 the option. Hovering over its square or caption subtly highlights the text.
@@ -80,3 +78,5 @@ If Sign in is clicked before saved-password lookup completes, the form waits
 with “Loading saved password...”. A vault error does not silently connect as
 a guest. Explicitly clearing the field still allows passwordless sign-in.
 A guest connection does not delete an already saved password.
+
+Registration setup: [modder guide](REGISTRATION_CONFIGURATION_EN.md).

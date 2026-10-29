@@ -41,7 +41,7 @@ File: `gamedata/configs/pf_irc_chat_profiles.ltx`, section `[general_default]`.
 | `auto_login` | Authorize automatically when the PDA is first opened after loading the game. Default: `false`. |
 | `ui_language` | IRC interface language: `ru` or `en`. An empty value follows the game language until RU/EN is selected on the login page. Passwords are not stored in LTX; see [password sign-in](PASSWORD_LOGIN_EN.md). |
 | `active_profile` | Initially selected profile name, such as `primary`. |
-| `registration_url` | Temporary Register link on the sign-in page, opened in the default browser. Defaults to `https://webchat.hybridirc.com/`; another HTTP(S) URL can be used. Leave empty to disable the link. Read from this bundled file, never saved into the user's `profiles.ltx`. |
+| `registration_url` | Legacy 0.2.3 setting. Registration and its optional web fallback now use `pf_irc_chat_registration.ini`; see below. |
 | `show_join_messages` | Show channel join events. Default: `true`. |
 | `show_leave_messages` | Show channel leave events. Default: `true`. |
 | `show_nick_changes` | Show nickname changes. Default: `true`. |
@@ -85,7 +85,6 @@ Add or edit these entries in the existing `[general_default]` section of
 
 ```ini
 ui_language =
-registration_url = https://webchat.hybridirc.com/
 show_join_messages = true
 show_leave_messages = true
 show_nick_changes = true
@@ -96,7 +95,7 @@ administrator_label_en = Administrator
 ```
 
 An empty `ui_language` follows the game's language; set `ru` or `en` to choose
-an initial language. `registration_url` and both administrator labels are read
+an initial language. Both administrator labels are read
 from the bundled file. Players can change the five display switches and the
 language in the UI; their saved choices override initial defaults.
 Do not duplicate `[general_default]` or delete the user's `profiles.ltx` for
@@ -357,7 +356,7 @@ page. Edit the page content in `gamedata/configs/ui/pda_irc_chat_16.xml`.
 | --- | --- |
 | Bundled profiles and channels | Fully restart, then use Restore profiles for an existing user configuration. |
 | Initial general switches and language | Existing player choices take priority. Check new defaults with separate test appdata. |
-| registration_url and administrator_label_ru/en | Read from the bundled file; fully restart the game. |
+| administrator_label_ru/en | Read from the bundled file; fully restart the game. |
 | Bridge settings | Manually disconnect IRC and authorize again, or fully restart the game. F9 and automatic reconnects are not enough. |
 | Command menu | Close and reopen the Commands menu. |
 | Localization, XML, Lua, textures, or EXE | Fully restart the game. |
@@ -379,3 +378,13 @@ settings, history, mute lists, or other user data.
 
 History page size, the F9 queue limit, and technical identifiers are not
 separate configurable LTX settings.
+
+## In-game account registration
+
+Configure the wizard separately in `gamedata/configs/pf_irc_chat_registration.ini`.
+All settings, reply patterns, profile mappings, another-network setup and
+window appearance files are covered by the
+[dedicated modder guide](REGISTRATION_CONFIGURATION_EN.md).
+
+Server, port, TLS and encoding come from the active connection profile.
+Players can follow the [registration walkthrough](HYBRIDIRC_ACCOUNT_REGISTRATION_EN.md).

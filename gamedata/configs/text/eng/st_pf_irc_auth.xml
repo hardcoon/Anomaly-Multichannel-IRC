@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="windows-1251"?>
+<?xml version='1.0' encoding='windows-1251'?>
 <string_table>
     <string id="pf_irc_login_name"><text>Login</text></string>
     <string id="pf_irc_password_optional"><text>Password (optional)</text></string>
@@ -19,7 +19,7 @@ AnomalyMultichannelIRC\credentials</text></string>
     <string id="pf_irc_error_credentials"><text>The saved password could not be opened. Enter it manually.</text></string>
     <string id="pf_irc_error_credentials_save"><text>Signed in, but the password could not be saved.</text></string>
     <string id="pf_irc_registration"><text>Register</text></string>
-    <string id="pf_irc_registration_browser_hint"><text>Open registration in your browser.</text></string>
+    <string id="pf_irc_registration_browser_hint"><text>Open account registration for the selected server.</text></string>
     <string id="pf_irc_error_browser"><text>Could not open your browser.</text></string>
     <string id="pf_irc_loading_password"><text>Loading saved password...</text></string>
 </string_table>
