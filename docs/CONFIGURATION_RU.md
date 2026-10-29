@@ -1,5 +1,3 @@
-[Русский](CONFIGURATION_RU.md) | [English](CONFIGURATION_EN.md)
-
 # Параметры IRC и настройка вкладки КПК
 
 Справочник для мододелов по Anomaly-Multichannel-IRC 0.2.3. Здесь описаны

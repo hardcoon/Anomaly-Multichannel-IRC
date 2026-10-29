@@ -1,5 +1,3 @@
-[Русский](REGISTRATION_CONFIGURATION_RU.md) | [English](REGISTRATION_CONFIGURATION_EN.md)
-
 # Настройка окна регистрации для мододелов
 
 Начиная с версии **0.2.4**, ссылка «Зарегистрироваться» на странице входа открывает
