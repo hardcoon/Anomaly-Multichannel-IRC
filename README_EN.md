@@ -6,58 +6,21 @@ This addon is intended for Anomaly 1.5.3 and installation through Mod
 Organizer 2. Game resources are located in `gamedata`, while the external
 bridge is provided as `bin/pf_irc_bridge.exe`.
 
-## Current version and updating
+## Addon variants
 
-Current release: **0.2.4**, available as the [standard version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.4) or
-[SQLite version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.4-sqlite).
-Bridge: **1.4.1**. `main` uses separate `.log` files;
-`sqlite-history` uses SQLite. Install one variant. Older releases remain available.
+- [Standard version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.5), branch `main`: a separate `.log` for each channel and private conversation.
+- [SQLite](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.5-sqlite), branch `sqlite-history`: history in SQLite databases inside `appdata`. The library is included; no separate SQLite installation is needed.
 
-This release adds:
-
-- in-game account registration: nickname checks, password/email entry and full
-  emailed-command verification; the normal sign-in form keeps its layout;
-- separate `gamedata/configs/pf_irc_chat_registration.ini` for profile mappings,
-  service commands, reply patterns, countdowns and an optional web fallback;
-- a default one-minute wait after connecting, blocking email typing and pasting
-  until it finishes. Nickname rechecks reuse the existing connection;
-- a plain-text registration password field; Remember password saves it only
-  after successful SASL authentication;
-- explicit results for rejected email addresses, invalid codes, missing and
-  already verified accounts. Unknown replies are displayed with secrets removed;
-- the sign-in page's language, settings-style fields/buttons and a green
-  established-connection status;
-- registration without channel joins or service replies in chat history.
-
-Modder's registration guide: [EN](docs/REGISTRATION_CONFIGURATION_EN.md) |
-[RU](docs/REGISTRATION_CONFIGURATION_RU.md). Player walkthrough:
-[EN](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_EN.md) |
-[RU](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_RU.md).
-Password sign-in: [EN](docs/PASSWORD_LOGIN_EN.md) | [RU](docs/PASSWORD_LOGIN_RU.md).
-Other configuration, Away and the PDA tab: [EN](docs/CONFIGURATION_EN.md) |
-[RU](docs/CONFIGURATION_RU.md). Registered-only `+R` channels require successful SASL sign-in.
-
-Fully close the game before replacing addon files, including the bridge EXE,
-then restart. Keep your `appdata`. F9 does not update a running EXE. ZIP and
-bridge checksums are attached as `SHA256SUMS.txt`. History formats and the
-F9 backlog (100 messages / 5 minutes) remain unchanged.
+Both variants provide the same chat features; history storage differs. Install
+one variant. History is not transferred between variants automatically.
 
 ## Documentation
 
-- registration window and separate INI settings for modders:
-  [English](docs/REGISTRATION_CONFIGURATION_EN.md) |
-  [Russian](docs/REGISTRATION_CONFIGURATION_RU.md);
-- optional password sign-in, storage and the registration link:
-  [English](docs/PASSWORD_LOGIN_EN.md) |
-  [Russian](docs/PASSWORD_LOGIN_RU.md);
-- configuration reference and PDA tab customization:
-  [English](docs/CONFIGURATION_EN.md) |
-  [Russian](docs/CONFIGURATION_RU.md);
-- registering a HybridIRC account: [English](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_EN.md) |
-  [Russian](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_RU.md);
-- creating a protected channel and adding it to the addon profiles:
-  [English](docs/HYBRIDIRC_SETUP_EN.md) |
-  [Russian](docs/HYBRIDIRC_SETUP_RU.md).
+- [Registration window and INI settings for modders](docs/REGISTRATION_CONFIGURATION_EN.md).
+- [Optional password sign-in and password storage](docs/PASSWORD_LOGIN_EN.md).
+- [Configuration reference and PDA tab customization](docs/CONFIGURATION_EN.md).
+- [Registering a HybridIRC account](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_EN.md).
+- [Creating a protected channel and adding it to the addon](docs/HYBRIDIRC_SETUP_EN.md).
 
 ## Requirements
 

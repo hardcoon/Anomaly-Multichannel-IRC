@@ -1,5 +1,3 @@
-[English](REGISTRATION_CONFIGURATION_EN.md) | [Русский](REGISTRATION_CONFIGURATION_RU.md)
-
 # Configuring the registration window for modders
 
 Since **0.2.4**, the existing Register link on the sign-in page opens an in-game

@@ -1,5 +1,3 @@
-[Русский](CONFIGURATION_RU.md) | [English](CONFIGURATION_EN.md)
-
 # IRC configuration and PDA tab customization
 
 A modder reference for Anomaly-Multichannel-IRC 0.2.3. It covers the existing
