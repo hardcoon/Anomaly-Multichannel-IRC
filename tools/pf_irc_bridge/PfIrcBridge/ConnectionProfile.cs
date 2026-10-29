@@ -8,6 +8,16 @@ namespace PfIrcBridge;
 
 internal sealed record ConnectionProfile(string Address, int Port, bool UseTls, string EncodingName, string Nick, IReadOnlyList<ChannelProfile> Channels, Guid InstallId)
 {
+	public static bool TryRegistration(string[] fields, out ConnectionProfile? profile, out string error)
+	{
+		profile = null;
+		error = "Invalid registration profile.";
+		if (fields.Length != 7 || !TryCommon(fields[2], fields[3], fields[4], fields[5], fields[6], Guid.Empty.ToString(),
+			out string address, out int port, out bool tls, out string encoding, out string nick, out Guid id, out error, false)) return false;
+		profile = new ConnectionProfile(address, port, tls, encoding, nick, Array.Empty<ChannelProfile>(), id);
+		return true;
+	}
+
 	public static bool TryParse(string[] fields, out ConnectionProfile? profile, out string error)
 	{
 		profile = null;
@@ -99,7 +109,7 @@ internal sealed record ConnectionProfile(string Address, int Port, bool UseTls, 
 		return false;
 	}
 
-	private static bool TryCommon(string rawAddress, string rawPort, string rawTls, string rawEncoding, string rawNick, string rawInstallId, out string address, out int port, out bool tls, out string encoding, out string nick, out Guid installId, out string error)
+	private static bool TryCommon(string rawAddress, string rawPort, string rawTls, string rawEncoding, string rawNick, string rawInstallId, out string address, out int port, out bool tls, out string encoding, out string nick, out Guid installId, out string error, bool requireIdentity = true)
 	{
 		address = rawAddress.Trim();
 		nick = rawNick.Trim();
@@ -134,7 +144,7 @@ internal sealed record ConnectionProfile(string Address, int Port, bool UseTls, 
 					}
 					else
 					{
-						if (Guid.TryParse(rawInstallId, out installId) && !(installId == Guid.Empty))
+						if (Guid.TryParse(rawInstallId, out installId) && (!requireIdentity || installId != Guid.Empty))
 						{
 							encoding = NormalizeEncoding(rawEncoding);
 							return true;

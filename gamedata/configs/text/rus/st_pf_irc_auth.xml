@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="windows-1251"?>
+<?xml version='1.0' encoding='windows-1251'?>
 <string_table>
     <string id="pf_irc_login_name"><text>Логин</text></string>
     <string id="pf_irc_password_optional"><text>Пароль не обязателен</text></string>
@@ -19,7 +19,7 @@ AnomalyMultichannelIRC\credentials</text></string>
     <string id="pf_irc_error_credentials"><text>Не удалось открыть сохранённый пароль. Введите пароль вручную.</text></string>
     <string id="pf_irc_error_credentials_save"><text>Вход выполнен, но сохранить пароль не удалось.</text></string>
     <string id="pf_irc_registration"><text>Зарегистрироваться</text></string>
-    <string id="pf_irc_registration_browser_hint"><text>Открыть регистрацию в браузере.</text></string>
+    <string id="pf_irc_registration_browser_hint"><text>Открыть регистрацию аккаунта на выбранном сервере.</text></string>
     <string id="pf_irc_error_browser"><text>Не удалось открыть браузер.</text></string>
     <string id="pf_irc_loading_password"><text>Загрузка сохранённого пароля...</text></string>
 </string_table>

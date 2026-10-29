@@ -1,0 +1,204 @@
+local view = {}
+view.__index = view
+local function text(id) return pf_irc_localization.translate("pf_irc_" .. id) end
+
+function create(owner, xml)
+    local self = setmetatable({ owner = owner, input = owner.input_fields, fields = {}, last_revision = -1 }, view)
+    self.shade = xml:InitStatic("registration_shade", owner)
+    self.window = xml:InitStatic("registration_window", owner)
+    xml:InitFrame("registration_window:frame", self.window)
+    for _, key in ipairs({ "header_line", "rail_line", "footer_line" }) do xml:InitFrameLine("registration_window:" .. key, self.window) end
+    self.title = xml:InitTextWnd("registration_window:title", self.window)
+    self.status = xml:InitTextWnd("registration_window:status", self.window)
+    self.wait = xml:InitTextWnd("registration_window:wait", self.window)
+    self.connection = xml:InitTextWnd("registration_window:connection", self.window)
+    self.rail = {}
+    for i = 1, 3 do self.rail[i] = xml:InitTextWnd("registration_window:step_" .. i, self.window) end
+    self.panels = {}
+    for i = 1, 4 do
+        local path = "registration_window:page_" .. i
+        self.panels[i] = xml:InitStatic(path, self.window)
+        xml:InitTextWnd(path .. ":title", self.panels[i])
+    end
+    local function button(path, parent, callback)
+        local widget = xml:Init3tButton(path, parent)
+        local name = path:gsub(":", "_")
+        owner:Register(widget, name)
+        owner:AddCallback(name, ui_events.BUTTON_CLICKED, callback, self)
+        return widget
+    end
+    self.close_button = button("registration_window:close", self.window, self.close)
+    self.back_button = button("registration_window:back", self.window, self.back)
+    self.next_button = button("registration_window:next", self.window, self.next)
+    self.web = button("registration_window:web", self.window, self.open_web)
+    self.check_button = button("registration_window:page_1:check", self.panels[1], self.check)
+    self.paste_email = button("registration_window:page_2:paste_email", self.panels[2], self.paste_mail)
+    self.paste_command = button("registration_window:page_3:paste", self.panels[3], self.paste_confirmation)
+    local definitions = {
+        { "reg_nick", 1, "nick", 30, 29 }, { "reg_password", 2, "password", 256, 38 },
+        { "reg_email", 2, "email", 254, 29 }, { "reg_command", 3, "command", 512, 29 }
+    }
+    for _, definition in ipairs(definitions) do
+        local name, page, key = definition[1], definition[2], definition[3]
+        local path = "registration_window:page_" .. page .. ":" .. key
+        xml:InitStatic(path .. "_box", self.panels[page])
+        xml:InitTextWnd(path .. "_label", self.panels[page])
+        local display = xml:InitStatic(path, self.panels[page])
+        local hitbox = button(path .. "_hitbox", self.panels[page], function() self.input:focus_from_click(name) end)
+        self.fields[name] = { display = display, hitbox = hitbox, page = page }
+        self.input:bind(name, "registration", display, hitbox, definition[4], definition[5])
+    end
+    self.input:add_focus_region("reg_email", self.paste_email)
+    self.input:add_focus_region("reg_command", self.paste_command)
+    self.remember = xml:InitCheck("registration_window:page_2:remember", self.panels[2])
+    self.remember:SetCheck(true)
+    xml:InitTextWnd("registration_window:page_2:remember_label", self.panels[2]):Enable(false)
+    button("registration_window:page_2:remember_hitbox", self.panels[2], function() self.remember:SetCheck(not self.remember:GetCheck()) end)
+    self.email_locked = xml:InitTextWnd("registration_window:page_2:email_locked", self.panels[2])
+    self.mail = xml:InitTextWnd("registration_window:page_3:mail", self.panels[3])
+    xml:InitTextWnd("registration_window:page_3:help", self.panels[3])
+    xml:InitTextWnd("registration_window:page_4:help", self.panels[4])
+    self.shade:Show(false) self.window:Show(false)
+    return self
+end
+
+function view:is_shown() return self.window:IsShown() end
+function view:show()
+    if self:is_shown() then return end
+    self.owner:ReleaseInlineInput()
+    self.owner.login:Enable(false)
+    self.owner.settings_button:Enable(false)
+    self.shade:Show(true) self.window:Show(true)
+    self.last_revision = -1
+end
+function view:open()
+    pf_irc_chat.cancel_login_credentials(self.owner.credential_pending)
+    self.owner.credential_pending, self.owner.credential_due, self.owner.credential_submit = nil, 0, nil
+    pf_irc_chat_registration.open(self.input:get_text("login"))
+    local state = pf_irc_chat_registration.get_state()
+    self.input:set_text("reg_nick", state.nick)
+    self.seeded_nick = true
+    self:show() self:pulse()
+end
+function view:hide(for_login)
+    self.owner:ReleaseInlineInput()
+    self.shade:Show(false) self.window:Show(false)
+    self.owner.login:Enable(true) self.owner.settings_button:Enable(true)
+    pf_irc_chat_registration.close()
+    local password = self.input.fields.login_password
+    if not for_login and password and self.input:get_text("login_password") == "" and
+        (password.user_revision or 0) == self.owner.credential_password_revision then
+        self.owner.credential_due = (time_global and time_global() or 0) + 600
+        self.owner.credential_attempts = 0
+    end
+end
+function view:close() self:hide(false) end
+function view:check()
+    self.owner:ReleaseInlineInput()
+    pf_irc_chat_registration.check(self.input:get_text("reg_nick"))
+end
+function view:back()
+    local state = pf_irc_chat_registration.get_state()
+    if state.phase == "details" then self.owner:ReleaseInlineInput() pf_irc_chat_registration.step("nickname")
+    else self:close() end
+end
+function view:next()
+    self.owner:ReleaseInlineInput()
+    local state = pf_irc_chat_registration.get_state()
+    if self.page == 1 then
+        if self.input:get_text("reg_nick") ~= state.nick then self:check() return end
+        pf_irc_chat_registration.step("details")
+    elseif self.page == 2 then
+        pf_irc_chat_registration.submit(self.input:get_text("reg_password"), self.input:get_text("reg_email"), self.remember:GetCheck())
+    elseif self.page == 3 then pf_irc_chat_registration.confirm(self.input:get_text("reg_command"))
+    elseif self.page == 4 then
+        self.input:set_text("login", state.nick)
+        local ok = pf_irc_chat.authorize(state.nick, "", state.remember, true)
+        if ok then self:hide(true) pf_irc_chat_registration.finish_login() end
+    end
+end
+function view:paste_mail() if self.email_enabled then self.input:paste("reg_email") end end
+function view:paste_confirmation() self.input:paste("reg_command") end
+function view:open_web()
+    local config = pf_irc_chat_registration.options()
+    if config.web_enabled and config.url ~= "" and not pf_irc_external_link.open(config.url) then
+        self.status:SetText(text("reg_browser_failed"))
+    end
+end
+function view:handle(action, name)
+    if not tostring(name):match("^reg_") then return false end
+    if action == "next" then
+        local order = self.page == 2 and { "reg_password", "reg_email" } or self.page == 3 and { "reg_command" } or { "reg_nick" }
+        for i, candidate in ipairs(order) do
+            if candidate == name then
+                self.input:blur()
+                for offset = 1, #order do
+                    local next_name = order[(i + offset - 1) % #order + 1]
+                    if self.input.fields[next_name].enabled ~= false then self.input:focus(next_name) break end
+                end
+                break
+            end
+        end
+    elseif action == "commit" then
+        if name == "reg_nick" then self:check()
+        elseif name == "reg_password" and self.email_enabled then self.input:focus("reg_email")
+        elseif name == "reg_email" or name == "reg_command" then self:next() end
+    end
+    return true
+end
+
+function view:pulse()
+    local state = pf_irc_chat_registration.get_state()
+    if state.opened and not self:is_shown() then self:show() end
+    if not self:is_shown() then return end
+    local language = pf_irc_localization.language()
+    local nick_revision = self.input.fields.reg_nick.user_revision or 0
+    if state.revision == self.last_revision and language == self.last_language and nick_revision == self.last_nick_revision then return end
+    self.last_revision, self.last_language = state.revision, language
+    self.last_nick_revision = nick_revision
+    local phase = state.phase
+    local page
+    if phase == "details" or phase == "registering" then page = 2
+    elseif phase == "confirmation" or phase == "verifying" then page = 3
+    elseif phase == "confirmed" then page = 4 else page = 1 end
+    self.page = page
+    for i, panel in ipairs(self.panels) do panel:Show(i == page) end
+    for i, label in ipairs(self.rail) do label:SetTextColor(i == math.min(page, 3) and GetARGB(255, 205, 146, 41) or GetARGB(255, 150, 150, 150)) end
+    local busy = phase == "registering" or phase == "verifying" or state.code == "reg_checking" or state.code == "reg_connecting"
+    local can_email = state.connected and state.available and state.remaining <= 0 and phase == "details"
+    self.email_enabled = can_email
+    for name, field in pairs(self.fields) do
+        local active = field.page == page and not busy and (name ~= "reg_email" or can_email)
+        self.input:set_enabled(name, active)
+        field.hitbox:Enable(active)
+    end
+    self.paste_email:Enable(can_email and not busy)
+    self.paste_command:Enable(not busy)
+    self.email_locked:Show(page == 2 and not can_email and self.input:get_text("reg_email") == "")
+    self.check_button:Enable(pf_irc_chat_registration.options().enabled and not busy)
+    local same_nick = self.input:get_text("reg_nick") == state.nick
+    self.next_button:Enable(not busy and (page ~= 1 or state.available and same_nick) and (page ~= 2 or can_email))
+    self.back_button:Enable(not busy)
+    self.back_button:TextControl():SetText(text(page == 2 and "reg_back" or page == 3 and "reg_later" or "reg_cancel"))
+    self.next_button:TextControl():SetText(text(page == 1 and "reg_continue" or page == 2 and "reg_register" or page == 3 and "reg_confirm" or "reg_enter_chat"))
+    local code = state.available and not same_nick and page == 1 and "reg_check_required" or state.code
+    if code == "sasl_tls_required" then code = "reg_tls_required" end
+    if code == "reg_reply_unrecognized" and state.service_reply and state.service_reply ~= "" then
+        self.status:SetText(string.format(text("reg_service_reply"), pf_irc_text_codec.to_ui(state.service_reply)))
+    else self.status:SetText(code ~= "" and text(code) or "") end
+    local progress = code == "reg_checking" or code == "reg_connecting" or code == "reg_registering" or code == "reg_verifying"
+    local success = code == "reg_nickname_available" or code == "reg_email_sent" or code == "reg_confirmed" or code == "reg_already_confirmed"
+    self.status:SetTextColor(success and GetARGB(255, 120, 180, 100) or progress and GetARGB(255, 205, 146, 41) or GetARGB(255, 225, 105, 85))
+    local countdown = string.format("%02d:%02d", math.floor(state.remaining / 60), state.remaining % 60)
+    if page <= 2 and state.delay > 0 then
+        local id = state.delay == 60 and "reg_wait_minute" or "reg_wait_seconds"
+        self.wait:SetText(state.remaining > 0 and string.format(text(id), state.delay == 60 and countdown or tostring(state.delay), countdown) or text("reg_wait_done"))
+    else self.wait:SetText("") end
+    self.connection:SetText(text(state.connected and "reg_connected" or "reg_disconnected"))
+    self.connection:SetTextColor(state.connected and GetARGB(255, 120, 180, 100) or GetARGB(255, 150, 150, 150))
+    self.mail:SetText(string.format(text("reg_mail_to"), pf_irc_text_codec.to_ui(state.email)))
+    local config = pf_irc_chat_registration.options()
+    self.web:Show(config.web_enabled and config.url ~= "")
+    if page >= 3 then self.input:set_text("reg_password", "") end
+    if state.nick ~= "" and not self.seeded_nick then self.input:set_text("reg_nick", state.nick) self.seeded_nick = true end
+end

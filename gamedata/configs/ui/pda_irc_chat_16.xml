@@ -324,4 +324,61 @@
         <connect x="12" y="128" width="128" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_quick_channel_connect</text><texture_e>ui_pf_irc_quick_button_e</texture_e><texture_h>ui_pf_irc_quick_button_h</texture_h><texture_t>ui_pf_irc_quick_button_t</texture_t><texture_d>ui_pf_irc_quick_button_d</texture_d></connect>
         <cancel x="149" y="128" width="128" height="29" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_close</text><texture_e>ui_pf_irc_quick_button_e</texture_e><texture_h>ui_pf_irc_quick_button_h</texture_h><texture_t>ui_pf_irc_quick_button_t</texture_t><texture_d>ui_pf_irc_quick_button_d</texture_d></cancel>
     </quick_channel_popup>
+    <registration_shade x="28" y="137" width="764" height="571" stretch="1"><texture a="255" r="32" g="32" b="32">ui_pf_irc_line_horizontal</texture></registration_shade>
+    <registration_window x="110" y="202" width="600" height="440" stretch="1">
+    <texture a="0">ui\ui_noise</texture>
+    <frame x="0" y="0" width="600" height="440"><auto_frameline node_name="top" x="0" y="0" width="600" height="1" vertical="0"><texture a="105">ui_pf_irc_line_horizontal</texture></auto_frameline><auto_frameline node_name="bottom" x="0" y="439" width="600" height="1" vertical="0"><texture a="105">ui_pf_irc_line_horizontal</texture></auto_frameline><auto_frameline node_name="left" x="0" y="1" width="1" height="438" vertical="1"><texture a="105">ui_pf_irc_line_vertical</texture></auto_frameline><auto_frameline node_name="right" x="599" y="1" width="1" height="438" vertical="1"><texture a="105">ui_pf_irc_line_vertical</texture></auto_frameline></frame>
+    <header_line x="1" y="48" width="598" height="1" vertical="0"><texture a="125">ui_pf_irc_line_horizontal</texture></header_line>
+    <rail_line x="146" y="49" width="1" height="348" vertical="1"><texture a="105">ui_pf_irc_line_vertical</texture></rail_line>
+    <footer_line x="1" y="397" width="598" height="1" vertical="0"><texture a="105">ui_pf_irc_line_horizontal</texture></footer_line>
+    <title x="110" y="10" width="380" height="30"><text font="letterica18" complex_mode="1" align="c" vert_align="c" color="ui_5">pf_irc_reg_title</text></title>
+    <close x="558" y="7" width="24" height="32" stretch="1"><text font="letterica16" align="c" vert_align="c"></text><texture_e>ui_pf_irc_delete_e</texture_e><texture_h>ui_pf_irc_delete_h</texture_h><texture_t>ui_pf_irc_delete_t</texture_t><texture_d>ui_pf_irc_delete_d</texture_d></close>
+    <step_1 x="18" y="78" width="120" height="32"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5">pf_irc_reg_step_1</text></step_1>
+    <step_2 x="18" y="124" width="120" height="40"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5">pf_irc_reg_step_2</text></step_2>
+    <step_3 x="18" y="174" width="120" height="40"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5">pf_irc_reg_step_3</text></step_3>
+    <page_1 x="166" y="70" width="408" height="194">
+    <title x="0" y="0" width="408" height="28"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5">pf_irc_reg_choose_nick</text></title>
+    <nick_label x="0" y="48" width="300" height="20"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5">pf_irc_reg_nickname</text></nick_label>
+<nick_box x="0" y="70" width="300" height="27" stretch="1"><texture a="215" r="24" g="32" b="29">ui\ui_noise</texture></nick_box>
+<nick x="5" y="70" width="290" height="27"><text font="letterica16" vert_align="c" color="ui_5"/></nick>
+<nick_hitbox x="0" y="70" width="300" height="27"/>
+    <check x="310" y="68" width="96" height="32" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_reg_check</text><texture_e>ui_pf_irc_settings_small_e</texture_e><texture_h>ui_pf_irc_settings_small_h</texture_h><texture_t>ui_pf_irc_settings_small_t</texture_t><texture_d>ui_pf_irc_settings_small_d</texture_d></check>
+    </page_1>
+    <page_2 x="166" y="70" width="408" height="194">
+    <title x="0" y="0" width="408" height="28"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5">pf_irc_reg_details</text></title>
+    <password_label x="0" y="38" width="402" height="20"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5">pf_irc_reg_password</text></password_label>
+<password_box x="0" y="60" width="402" height="27" stretch="1"><texture a="215" r="24" g="32" b="29">ui\ui_noise</texture></password_box>
+<password x="5" y="60" width="392" height="27"><text font="letterica16" vert_align="c" color="ui_5"/></password>
+<password_hitbox x="0" y="60" width="402" height="27"/>
+    <email_label x="0" y="101" width="300" height="20"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5">pf_irc_reg_email</text></email_label>
+<email_box x="0" y="123" width="300" height="27" stretch="1"><texture a="215" r="24" g="32" b="29">ui\ui_noise</texture></email_box>
+<email x="5" y="123" width="290" height="27"><text font="letterica16" vert_align="c" color="ui_5"/></email>
+<email_hitbox x="0" y="123" width="300" height="27"/>
+    <paste_email x="310" y="121" width="96" height="32" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_reg_paste</text><texture_e>ui_pf_irc_settings_small_e</texture_e><texture_h>ui_pf_irc_settings_small_h</texture_h><texture_t>ui_pf_irc_settings_small_t</texture_t><texture_d>ui_pf_irc_settings_small_d</texture_d></paste_email>
+    <email_locked x="5" y="123" width="288" height="28"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5">pf_irc_reg_email_locked</text></email_locked>
+    <remember x="0" y="166" width="18" height="24" stretch="1"><texture>ui_pf_irc_checkbox</texture></remember>
+    <remember_label x="26" y="168" width="278" height="24"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5">pf_irc_reg_remember</text></remember_label>
+    <remember_hitbox x="20" y="166" width="290" height="24"/>
+    </page_2>
+    <page_3 x="166" y="70" width="408" height="194">
+    <title x="0" y="0" width="408" height="28"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5">pf_irc_reg_confirmation</text></title>
+    <mail x="0" y="38" width="408" height="32"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5"></text></mail>
+    <help x="0" y="72" width="408" height="46"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5">pf_irc_reg_mail_help</text></help>
+    <command_label x="0" y="142" width="300" height="20"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5">pf_irc_reg_email_command</text></command_label>
+<command_box x="0" y="164" width="300" height="27" stretch="1"><texture a="215" r="24" g="32" b="29">ui\ui_noise</texture></command_box>
+<command x="5" y="164" width="290" height="27"><text font="letterica16" vert_align="c" color="ui_5"/></command>
+<command_hitbox x="0" y="164" width="300" height="27"/>
+    <paste x="310" y="162" width="96" height="32" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_reg_paste</text><texture_e>ui_pf_irc_settings_small_e</texture_e><texture_h>ui_pf_irc_settings_small_h</texture_h><texture_t>ui_pf_irc_settings_small_t</texture_t><texture_d>ui_pf_irc_settings_small_d</texture_d></paste>
+    </page_3>
+    <page_4 x="166" y="70" width="408" height="194">
+    <title x="0" y="0" width="408" height="28"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5">pf_irc_reg_done</text></title>
+    <help x="0" y="52" width="408" height="94"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5">pf_irc_reg_done_help</text></help>
+    </page_4>
+    <status x="166" y="269" width="408" height="42"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5"></text></status>
+    <wait x="166" y="311" width="408" height="40"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5"></text></wait>
+    <back x="166" y="355" width="96" height="32" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_reg_back</text><texture_e>ui_pf_irc_settings_small_e</texture_e><texture_h>ui_pf_irc_settings_small_h</texture_h><texture_t>ui_pf_irc_settings_small_t</texture_t><texture_d>ui_pf_irc_settings_small_d</texture_d></back>
+    <next x="394" y="355" width="180" height="32" stretch="1"><text font="letterica16" align="c" vert_align="c">pf_irc_reg_continue</text><texture_e>ui_pf_irc_login_authorize_e</texture_e><texture_h>ui_pf_irc_login_authorize_h</texture_h><texture_t>ui_pf_irc_login_authorize_t</texture_t><texture_d>ui_pf_irc_login_authorize_d</texture_d></next>
+    <connection x="18" y="405" width="252" height="26"><text font="letterica16" complex_mode="1" align="l" vert_align="c" color="ui_5"></text></connection>
+    <web x="290" y="403" width="284" height="30"><text font="letterica16" align="r" vert_align="c" color="ui_6">pf_irc_reg_web</text></web>
+    </registration_window>
 </w>

@@ -8,48 +8,45 @@ bridge is provided as `bin/pf_irc_bridge.exe`.
 
 ## Current version and updating
 
-Current interim release: **0.2.3**, available as the [standard version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.3) or
-[SQLite version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.3-sqlite).
-Bridge: **1.3.3**. The `main` branch uses separate `.log` files;
-`sqlite-history` uses SQLite. Install one variant.
-[Stable v0.2.2](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.2)
-and older releases remain available.
+Current release: **0.2.4**, available as the [standard version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.4) or
+[SQLite version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.4-sqlite).
+Bridge: **1.4.1**. `main` uses separate `.log` files;
+`sqlite-history` uses SQLite. Install one variant. Older releases remain available.
 
 This release adds:
 
-- sign-in waits for pending saved-password lookup; guest login preserves the
-  saved account password;
-- queued channel joins with bounded mode-query retries and explicit
-  guest/SASL diagnostics;
-- optional SASL password sign-in, protected password storage outside the game,
-  show/hide controls and independent RU/EN selection;
-- a temporary Register link opening the default browser, configured through
-  `[general_default] registration_url`;
-- chat-event visibility settings, normal/compact messages and a configurable
-  red operator label before the nickname;
-- revised sign-in/composer/menu controls, clickable checkbox captions and a
-  blinking caret that does not rebuild chat messages;
-- saved-password lookup without waiting for helper startup in a game frame;
-- automatic `ChanServ INFO` reports hidden for every guarded channel, including
-  the last one, while ordinary service messages remain visible;
-- history enabled by default for all manually added channels, including
-  temporary ones. Re-adding a temporary channel restores its stored history;
-  it can be cleared manually. Existing explicit `store_history_N = false`
-  choices are preserved.
+- in-game account registration: nickname checks, password/email entry and full
+  emailed-command verification; the normal sign-in form keeps its layout;
+- separate `gamedata/configs/pf_irc_chat_registration.ini` for profile mappings,
+  service commands, reply patterns, countdowns and an optional web fallback;
+- a default one-minute wait after connecting, blocking email typing and pasting
+  until it finishes. Nickname rechecks reuse the existing connection;
+- a plain-text registration password field; Remember password saves it only
+  after successful SASL authentication;
+- explicit results for rejected email addresses, invalid codes, missing and
+  already verified accounts. Unknown replies are displayed with secrets removed;
+- the sign-in page's language, settings-style fields/buttons and a green
+  established-connection status;
+- registration without channel joins or service replies in chat history.
 
+Modder's registration guide: [EN](docs/REGISTRATION_CONFIGURATION_EN.md) |
+[RU](docs/REGISTRATION_CONFIGURATION_RU.md). Player walkthrough:
+[EN](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_EN.md) |
+[RU](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_RU.md).
 Password sign-in: [EN](docs/PASSWORD_LOGIN_EN.md) | [RU](docs/PASSWORD_LOGIN_RU.md).
-Modpack settings, Away and PDA tab customization: [EN](docs/CONFIGURATION_EN.md) |
-[RU](docs/CONFIGURATION_RU.md). Registered-only `+R` channels can be joined after
-successful SASL authentication; passwordless guests cannot enter them.
+Other configuration, Away and the PDA tab: [EN](docs/CONFIGURATION_EN.md) |
+[RU](docs/CONFIGURATION_RU.md). Registered-only `+R` channels require successful SASL sign-in.
 
-Fully close the game before replacing addon files, including
-`bin/pf_irc_bridge.exe`, then restart. Keep your `appdata`.
-F9 does not update the running EXE. Archive and bridge hashes are attached as
-`SHA256SUMS.txt`. History formats and the F9 backlog (100 messages / 5 minutes)
-are retained.
+Fully close the game before replacing addon files, including the bridge EXE,
+then restart. Keep your `appdata`. F9 does not update a running EXE. ZIP and
+bridge checksums are attached as `SHA256SUMS.txt`. History formats and the
+F9 backlog (100 messages / 5 minutes) remain unchanged.
 
 ## Documentation
 
+- registration window and separate INI settings for modders:
+  [English](docs/REGISTRATION_CONFIGURATION_EN.md) |
+  [Russian](docs/REGISTRATION_CONFIGURATION_RU.md);
 - optional password sign-in, storage and the registration link:
   [English](docs/PASSWORD_LOGIN_EN.md) |
   [Russian](docs/PASSWORD_LOGIN_RU.md);

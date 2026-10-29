@@ -966,6 +966,16 @@ end
 local function handle_event(fields)
     if type(fields) ~= "table" or type(fields[1]) ~= "string" then return true end
     local command = fields[1]
+    if pf_irc_chat_registration.handle_event(fields) then
+        if fields[1] == "REGISTRATION_STATE" and fields[2] == "active" then
+            runtime.auto_login_attempted = true
+            runtime.authorized, runtime.chat_open, runtime.restoring_session = false, false, false
+            runtime.resume_probe_until_ms = 0
+        end
+        touch()
+        return true
+    end
+    if command == "ERROR" and not runtime.authorized and pf_irc_chat_registration.transport_error() then return true end
     if command == "CREDENTIALS" then
         if credential_replies[fields[2]] ~= nil then
             credential_replies[fields[2]] = { password = fields[3] or "", error = fields[4] or "" }
@@ -1049,7 +1059,7 @@ local function handle_event(fields)
             runtime.effective_nick = ""
             runtime.restoring_session = false
             runtime.resume_probe_until_ms = 0
-            if next(credential_replies) == nil then pf_irc_chat_transport.stop(true) end
+            if next(credential_replies) == nil and not pf_irc_chat_registration.is_busy() then pf_irc_chat_transport.stop(true) end
             set_status("stopped", "")
         end
     elseif command == "MESSAGE" then
@@ -1247,6 +1257,8 @@ local function same_channel_definition(left, right)
         trim(left.required_modes):lower() == trim(right.required_modes):lower()
 end
 
+local registration_login_pending = false
+
 local function connect_current_profile()
     local source, profile_name, error_code = pf_irc_chat_config.get_active_profile()
     if not source then connection_failed(error_code or "profile_unavailable", error_code) return false end
@@ -1265,7 +1277,7 @@ local function connect_current_profile()
     local identity, identity_error = pf_irc_chat_config.get_identity(true)
     if not identity then connection_failed(identity_error, identity_error) return false end
 
-    if start_error == "attached" then
+    if start_error == "attached" and not registration_login_pending then
         runtime.chat_open = true
         runtime.ready = false
         runtime.restoring_session = true
@@ -1279,7 +1291,7 @@ local function connect_current_profile()
     runtime.effective_nick = runtime.requested_nick
     set_status("starting", profile_name)
     local connect_fields = {
-        "CONNECT_AUTH", profile.address, tostring(profile.port), tostring(profile.tls == true),
+        (registration_login_pending and "REGISTRATION_LOGIN" or "CONNECT_AUTH"), profile.address, tostring(profile.port), tostring(profile.tls == true),
         profile.encoding, profile.nick, identity.install_id, tostring(#profile.channels)
     }
     for _, channel in ipairs(profile.channels) do
@@ -1289,8 +1301,11 @@ local function connect_current_profile()
         connect_fields[#connect_fields + 1] = channel.required_modes
     end
     local scope = tostring(profile.address):lower() .. ":" .. tostring(profile.port) .. ":" .. profile.nick
-    connect_fields[#connect_fields + 1] = login_scope == scope and login_password or ""
-    connect_fields[#connect_fields + 1] = login_scope == scope and login_mode or "auto"
+    if not registration_login_pending then
+        connect_fields[#connect_fields + 1] = login_scope == scope and login_password or ""
+        connect_fields[#connect_fields + 1] = login_scope == scope and login_mode or "auto"
+    end
+    registration_login_pending = false
     local sent, send_error = pf_irc_chat_transport.send(connect_fields)
     if not sent then
         connection_failed(send_error, send_error)
@@ -1327,7 +1342,7 @@ local function update_impl()
             type(try_auto_login) == "function" then
             pcall(try_auto_login)
         end
-        if not runtime.authorized and next(credential_replies) == nil then return end
+        if not runtime.authorized and next(credential_replies) == nil and not pf_irc_chat_registration.is_busy() then return end
     end
     if not pf_irc_chat_transport.is_started() then
         if runtime.chat_open and now >= runtime.next_start_attempt_ms then
@@ -1398,7 +1413,7 @@ function on_actor_net_destroy()
     return prepare_ui_for_game_reload()
 end
 
-function authorize(nick, password, remember)
+function authorize(nick, password, remember, registered_account)
     local valid, error_code = nick_validation(nick)
     if not valid then return false, error_code end
     password = tostring(password or "")
@@ -1408,7 +1423,11 @@ function authorize(nick, password, remember)
     login_password = password
     login_mode = remember == nil and "auto" or password == "" and "none" or remember and "save" or "memory"
     login_scope = profile and (tostring(profile.address):lower() .. ":" .. tostring(profile.port) .. ":" .. trim(nick)) or nil
-    stop_transport(true)
+    registration_login_pending = registered_account == true
+    if not registration_login_pending then
+        pf_irc_chat_registration.finish_login()
+        stop_transport(true)
+    end
     runtime.authorized = true
     runtime.chat_open = false
     runtime.requested_nick = trim(nick)
@@ -1463,6 +1482,7 @@ function set_auto_login(enabled)
 end
 
 function try_auto_login()
+    if pf_irc_chat_registration.is_busy() then return false, "registration_pending" end
     if runtime.auto_login_attempted then return false, "auto_login_already_checked" end
     if not runtime.auto_login_pda_opened then return false, "pda_not_opened" end
     if runtime.authorized or runtime.chat_open then

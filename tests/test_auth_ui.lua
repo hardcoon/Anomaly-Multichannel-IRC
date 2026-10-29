@@ -93,6 +93,7 @@ local auth_api = {
     authorize = function(nick, value, remember) submitted = { nick, value, remember } return true end
 }
 local methods_env = setmetatable({ pf_irc_chat_tab = {}, pf_irc_chat = auth_api,
+    pf_irc_chat_registration = { options = function() return { enabled = true } end },
     time_global = function() return clock end, translated = function(id) return id end }, { __index = _G })
 for _, name in ipairs({ "PollLoginCredentials", "Authorize", "Refresh", "SyncLoginFromProfile", "Disconnect" }) do
     local first = assert(pda_source:find("function pf_irc_chat_tab:" .. name .. "(", 1, true))
@@ -149,7 +150,7 @@ methods_env.STATUS_TEXT = { starting = "starting" }
 methods_env.error_text = function(code) return code end
 local function window() return { Show = function() end, Enable = function() end, IsShown = function() return false end } end
 tab.settings = window()
-tab.chat, tab.login, tab.authorize_button = window(), window(), window()
+tab.chat, tab.login, tab.authorize_button, tab.registration_button = window(), window(), window(), window()
 tab.language_ru, tab.language_en, tab.language_slash = window(), window(), window()
 tab.language_ru_hitbox, tab.language_en_hitbox = window(), window()
 tab.password_input = {}

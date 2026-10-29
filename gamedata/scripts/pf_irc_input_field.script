@@ -632,6 +632,22 @@ function coordinator:set_text(name, value)
     return true
 end
 
+function coordinator:set_enabled(name, enabled)
+    local field = self.fields[name]
+    if not field then return false end
+    field.enabled = enabled ~= false
+    if not field.enabled and self.active_name == name then self:blur() end
+    return true
+end
+
+function coordinator:paste(name)
+    local field = self.fields[name]
+    if not field or field.enabled == false then return false end
+    local value = clipboard_text()
+    if value:find("[%z\1-\31\127]") then return false end
+    return self:insert_from_click(name, value)
+end
+
 function coordinator:get_text(name)
     if self.disposed then return "" end
     local field = self.fields[name]
@@ -741,7 +757,7 @@ end
 function coordinator:focus(name)
     if self.disposed or not self:check_foreground() or self.require_focus_click then return false end
     local field = self.fields[name]
-    if not field or not field.display then return false end
+    if not field or not field.display or field.enabled == false then return false end
     if self.active_name == name then return true end
 
     if self.active_name then
@@ -849,11 +865,11 @@ function coordinator:replace_selection(field)
 end
 
 function coordinator:process_key(field, key, state)
-    if not self:check_foreground() or self.active_name ~= field.name then return nil end
+    if not self:check_foreground() or self.active_name ~= field.name or field.enabled == false then return nil end
     if key.vk == VK_RETURN then return "commit", field.name end
     -- Escape belongs to the native PDA close path, never editor Undo/cancel.
     if key.vk == VK_ESCAPE then return nil end
-    if key.vk == VK_TAB and field.scope == "login" then return "next", field.name end
+    if key.vk == VK_TAB and (field.scope == "login" or field.scope == "registration") then return "next", field.name end
     if key.vk == VK_TAB or key.vk == VK_UP or key.vk == VK_DOWN then return nil end
 
     local control = key_down(state, VK_CONTROL)

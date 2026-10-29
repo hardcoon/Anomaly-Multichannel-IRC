@@ -563,7 +563,7 @@ function pf_irc_chat_tab:__init() super()
     self.password_eye_hide = xml:Init3tButton("login:password_eye_hide", self.login)
     self.authorize_button = xml:Init3tButton("login:authorize", self.login)
     self.registration_button = xml:Init3tButton("login:registration", self.login)
-    self.registration_button:Enable(pf_irc_chat_config.get_registration_url() ~= "")
+    self.registration_button:Enable(pf_irc_chat_registration.options().enabled)
     self.auto_login = xml:InitCheck("login:auto_login", self.login)
     self.remember_password = xml:InitCheck("login:remember_password", self.login)
     self.auto_login_label_hitbox = xml:Init3tButton("login:auto_login_label_hitbox", self.login)
@@ -1013,6 +1013,7 @@ function pf_irc_chat_tab:__init() super()
         self.quick_channel_key_hitbox, 64, 28)
     self.settings:Show(false)
     self.settings_shade:Show(false)
+    self.registration_view = pf_irc_registration_view.create(self, xml)
     self:SyncLoginFromProfile()
     self:ApplyLanguage()
     self:Refresh(true)
@@ -1165,6 +1166,7 @@ function pf_irc_chat_tab:UpdateLoginOptionHover()
 end
 
 function pf_irc_chat_tab:Pulse()
+    if self.registration_view then self.registration_view:pulse() end
     local scope = self:InputScope()
     if scope ~= "login" then self.credential_submit = nil end
     -- Runtime still receives messages while the PDA/tab is hidden. Defer only
@@ -1259,6 +1261,7 @@ function pf_irc_chat_tab:InputScope()
         return pda_menu:IsShown(), pda_menu:IsEnabled()
     end)
     if not state_ok or not shown or not enabled then return nil end
+    if self.registration_view and self.registration_view:is_shown() then return "registration" end
     if self.settings:IsShown() then return "settings" end
     if self.login:IsShown() then return "login" end
     if self.chat:IsShown() then return "chat" end
@@ -1571,6 +1574,7 @@ function pf_irc_chat_tab:OnSettingsEditCancel()
 end
 
 function pf_irc_chat_tab:HandleInlineInputAction(action, field_name)
+    if self.registration_view and self.registration_view:handle(action, field_name) then return end
     if action == "next" and (field_name == "login" or field_name == "login_password") then
         self.input_fields:blur()
         self.input_fields:focus(field_name == "login" and "login_password" or "login")
@@ -1614,6 +1618,7 @@ function pf_irc_chat_tab:Refresh(force)
     for _, widget in ipairs({ self.language_ru, self.language_en, self.language_slash,
         self.language_ru_hitbox, self.language_en_hitbox }) do widget:Show(page == "login" and not settings_open) end
     self.authorize_button:Enable(not state.authorized)
+    self.registration_button:Enable(not state.authorized and pf_irc_chat_registration.options().enabled)
 
     if page == "login" then
         if state.authorized then
@@ -2030,14 +2035,8 @@ function pf_irc_chat_tab:SaveAutoLoginPreference()
 end
 
 function pf_irc_chat_tab:OpenRegistration()
-    if self:InputScope() ~= "login" then return end
-    local url = pf_irc_chat_config.get_registration_url()
-    if url == "" then return end
-    self:ReleaseInlineInput()
-    if not pf_irc_external_link.open(url) then
-        self.login_result:SetText(translated("pf_irc_error_browser"))
-        self.login_result:SetTextColor(GetARGB(255, 235, 95, 75))
-    end
+    if self:InputScope() ~= "login" or not pf_irc_chat_registration.options().enabled then return end
+    self.registration_view:open()
 end
 
 function pf_irc_chat_tab:ToggleAutoLoginFromLabel()

@@ -1,6 +1,5 @@
 local addon = assert(arg[1], "addon path is required")
 local root = assert(arg[2], "temporary history root is required")
-PF_IRC_SQLITE_PATH = assert(arg[3], "sqlite3.dll path is required")
 local known_directories = {}
 
 package.preload.lfs = function()
@@ -104,6 +103,8 @@ setfenv(history_chunk, setmetatable(pf_irc_chat_history, { __index = _G }))
 history_chunk()
 
 local function load_runtime()
+    pf_irc_chat_registration = { is_busy=function() return false end, handle_event=function() return false end,
+        transport_error=function() return false end, finish_login=function() end }
     rawset(_G, "__pf_irc_chat_process_runtime_v3", nil)
     assert(loadfile(addon .. "\\gamedata\\scripts\\pf_irc_chat.script"))()
 end
