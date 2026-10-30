@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+    <string id="pf_irc_settings_tab_blacklist"><text>Чёрный список</text></string>
+    <string id="pf_irc_blacklist_help"><text>Сообщения этих пользователей скрыты.</text></string>
+    <string id="pf_irc_blacklist_count"><text>Всего: %d</text></string>
+    <string id="pf_irc_blacklist_empty"><text>Чёрный список пуст.</text></string>
+    <string id="pf_irc_blacklist_restore"><text>Разблокировать</text></string>
+    <string id="pf_irc_blacklist_unknown"><text>Неизвестный пользователь</text></string>
+    <string id="pf_irc_blacklist_unmuted"><text>Сообщения от %s снова отображаются.</text></string>
+    <string id="pf_irc_blacklist_unmute_failed"><text>Не удалось разблокировать пользователя. Проверьте доступ к файлу списка.</text></string>
+</string_table>

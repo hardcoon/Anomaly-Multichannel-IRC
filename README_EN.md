@@ -8,15 +8,15 @@ bridge is provided as `bin/pf_irc_bridge.exe`.
 
 ## Addon variants
 
-- [Standard version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.5), branch `main`: a separate `.log` for each channel and private conversation.
-- [SQLite](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.5-sqlite), branch `sqlite-history`: history in SQLite databases inside `appdata`. The library is included; no separate SQLite installation is needed.
+- [Standard version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.6), branch `main`: a separate `.log` for each channel and private conversation.
+- [SQLite](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.6-sqlite), branch `sqlite-history`: history in SQLite databases inside `appdata`. The library is included; no separate SQLite installation is needed.
 
 Both variants provide the same chat features; history storage differs. Install
 one variant. History is not transferred between variants automatically.
 
 ## Diagnostics for players
 
-[Download Game chat diagnostics 1.0.1](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.5/Game-Chat-Diagnostics-1.0.1.zip).
+[Download Game chat diagnostics 1.0.3](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.6/Game-Chat-Diagnostics-1.0.3.zip).
 This optional standalone utility is primarily for players who cannot connect
 to the chat. It supports both the standard and SQLite addon versions, checks
 connectivity, looks for potential network restrictions and saves a TXT report
@@ -63,7 +63,8 @@ Modded Exes is a mandatory part of the environment.
   and replays them in order after the interface reconnects; exiting the bridge
   process clears this queue;
 - one active profile creates one connection to an IRC server and can join
-  multiple channels simultaneously through that connection;
+  multiple channels through that connection; up to four channels connect and
+  pass checks concurrently, so a delayed channel does not block the others;
 - every profile has its own server and its own set of channels, keys, and
   required modes;
 - temporary channels created with the `+` button exist only for the current
@@ -90,8 +91,9 @@ Modded Exes is a mandatory part of the environment.
 The addon includes two default profiles: `primary` for
 `nexus.hybridirc.com` and `backup` for `irc.hybridirc.com`. Each profile stores
 the shared `#anomaly-main-cis` and `#anomaly-main-en` channels, their keys, and
-their required modes independently. The network bridge does not start and no
-network connection is created before manual authorization.
+their required modes independently. The chat server connection starts on
+manual or automatic sign-in. The local bridge may start earlier to look up a
+saved password.
 
 All default profiles can be deleted (`deletable = true`). A deleted default
 profile does not return after an ordinary restart, but remains defined in
@@ -112,6 +114,11 @@ Public messages from `ChanServ` are displayed locally in a private `ChanServ`
 conversation, preventing service greetings from cluttering channel history.
 
 ## Client identity and mute
+
+Open the last settings page, “Blacklist”, to view locally blocked users.
+“Unblock” removes a block immediately, even when the user is offline; saving
+the settings or reconnecting is not required. The list uses the existing
+`muted.ltx` in the addon data directory.
 
 On startup, the bridge creates and synchronizes a stable client UUID. Its
 working copy is stored in

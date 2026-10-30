@@ -181,10 +181,11 @@ Every index needs `channel_N`, `key_N`, `require_registered_channel_N`,
 `required_modes_N = knst` checks modes; it does not set them on the server.
 Configure the channel through ChanServ and an external IRC client first.
 
-Channels join sequentially: registration check, JOIN, actual mode verification,
-then the next channel. Later channels may therefore become ready after the
-first one. A delayed MODE reply triggers up to two retries while ready channels
-continue working. `count` sets the number of channels, not a queue delay.
+Up to four channels connect concurrently. Each independently passes its
+registration check, JOIN, and actual mode verification; a delayed channel does
+not block the others. The bridge limits service command frequency and retries
+a delayed MODE request up to twice while ready channels continue working.
+No extra option is needed: `count` sets the number of channels.
 
 Keys are stored locally without encryption. Do not reuse an account password
 or another service's password as a channel key.

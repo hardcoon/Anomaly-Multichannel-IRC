@@ -45,6 +45,39 @@ try {
     $unused=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0); $unused.Start(); $closed=$unused.LocalEndpoint.Port; $unused.Stop()
     $r=[AnomalyIrcDiagnostics.NetworkProbe]::Connect('localhost','127.0.0.1',$closed,$false,$true,4000)
     Assert ($r.Code -eq 'TCP_REFUSED') 'Refused TCP connection classification failed.'
+    $scanWatch=[Diagnostics.Stopwatch]::StartNew()
+    $scan=[AnomalyIrcDiagnostics.NetworkProbe]::ScanPorts([string[]]@('127.0.0.1','127.0.0.1','127.0.0.1'),[int[]]@([int]$ports.success,$closed,[int]$ports.reject),1000,5000)
+    Assert ($scan.Count -eq 3 -and $scan[0].Code -eq 'TCP_OK' -and $scan[1].Tcp -eq 'error' -and $scan[1].Code -in @('TCP_REFUSED','TCP_TIMEOUT') -and $scan[2].Code -eq 'TCP_OK') ('Port survey lost endpoint order or confused TCP and IRC refusal: '+($scan | ConvertTo-Json -Compress))
+    Assert ($scanWatch.ElapsedMilliseconds -ge 900) 'Port survey flooded one address instead of pacing attempts.'
+    $scan=[AnomalyIrcDiagnostics.NetworkProbe]::ScanPorts([string[]]@('127.0.0.1'),[int[]]@([int]$ports.success),1000,0)
+    Assert ($scan[0].Code -eq 'TIME_BUDGET' -and $scan[0].Tcp -eq 'skip') 'Skipped port survey was presented as a network failure.'
+    $plainPorts=@(Get-HybridPlainPorts)
+    Assert ($plainPorts.Count -eq 11 -and (@($plainPorts | Sort-Object) -join ',') -eq (@(@(6660..6669)+7000 | Sort-Object) -join ',')) 'Official plaintext port list is incomplete or contains duplicates.'
+    Assert (6697 -notin $plainPorts) 'TLS listener was included in the plaintext port list.'
+    Assert ((@(Select-ProbeAddresses 'ipv4.hybridirc.com' @('192.0.2.1','::1')) -join ',') -eq '192.0.2.1') 'IPv4-only target used IPv6.'
+    Assert ((@(Select-ProbeAddresses 'ipv6.hybridirc.com' @('192.0.2.1','::1')) -join ',') -eq '::1') 'IPv6-only target silently fell back to IPv4.'
+    Assert (@(Select-ProbeAddresses 'ipv6.hybridirc.com' @('192.0.2.1')).Count -eq 0) 'Missing AAAA address was presented as a valid IPv6 target.'
+    $myProfile=[pscustomobject]@{Name='myprofile';Host='nexus.hybridirc.com';Port=6697;Tls=$true;Active=$true;Valid=$true;Success=$false;Suggested=$null}
+    $profileContext=[pscustomobject]@{Profiles=@($myProfile)}
+    $probeProfiles=@(Get-ProbeProfiles $profileContext)
+    Assert ($probeProfiles.Count -eq 4 -and $profileContext.Profiles.Count -eq 1) 'Diagnostic alternatives overwrote actual configured profiles.'
+    foreach ($domain in @('sirius.hybridirc.com','ipv4.hybridirc.com','ipv6.hybridirc.com')) {
+        $candidate=@($probeProfiles | Where-Object { $_.Host -eq $domain })
+        Assert ($candidate.Count -eq 1 -and $candidate[0].Port -eq 6697 -and $candidate[0].Tls -and -not $candidate[0].Active) 'Additional domain missing or configured with an invalid transport.'
+        Assert ((Get-AdviceProfileName $candidate[0]) -eq 'myprofile') 'Additional address instructions point to a nonexistent profile.'
+    }
+    $alreadyPresent=[pscustomobject]@{Profiles=@($myProfile,[pscustomobject]@{Name='own';Host='sirius.hybridirc.com';Port=6697;Tls=$true;Active=$false})}
+    Assert (@(Get-ProbeProfiles $alreadyPresent | Where-Object { $_.Host -eq 'sirius.hybridirc.com' }).Count -eq 1) 'An already configured domain was added twice.'
+    $unrelated=[pscustomobject]@{Profiles=@([pscustomobject]@{Name='other';Host='other.example.test';Port=6697;Tls=$true;Active=$true})}
+    Assert (@(Get-ProbeProfiles $unrelated).Count -eq 1) 'Unrelated IRC installation unexpectedly scanned HybridIRC.'
+    $surveyProfile=[pscustomobject]@{Name='survey';Host='nexus.hybridirc.com';Port=[int]$ports.success;Tls=$true;Active=$true;Addresses=@('127.0.0.1');Success=$false;Suggested=$null;GuestAlternative=$null}
+    $surveyRun=[pscustomobject]@{Profiles=@($surveyProfile);Tests=[Collections.Generic.List[object]]::new();PortScan=@()}
+    Invoke-PortSurvey $surveyRun @([int]$ports.success,$closed)
+    Assert ($surveyRun.PortScan.Count -eq 2 -and $surveyRun.Tests.Count -eq 2) 'Port survey duplicated or dropped a configured endpoint.'
+    Assert ((Find-PortSurveyResult $surveyRun $surveyProfile '127.0.0.1' $closed).Tcp -eq 'error') 'Survey lookup returned the wrong endpoint.'
+    $beforeTests=$surveyRun.Tests.Count
+    Test-PlainAlternatives $surveyRun $surveyProfile '127.0.0.1' @($closed)
+    Assert ($surveyRun.Tests.Count -eq $beforeTests -and $null -eq $surveyProfile.GuestAlternative) 'A closed surveyed port was retried as a guest alternative.'
     Assert (Test-PortFilter @('Any') @(6697)) 'Any port filter failed.'
     Assert (Test-PortFilter @('6660-6699') @(6697)) 'Port range filter failed.'
     Assert (-not (Test-PortFilter @('6667') @(6697))) 'Unrelated port filter matched.'
@@ -178,6 +211,81 @@ try {
         Assert (-not $screen.Contains('Possible rule')) 'Technical firewall candidates clutter the primary result screen.'
         $script:UiLanguage='en'; $script:CapturedUi.Clear(); Show-RunSummary $run
         Assert (($script:CapturedUi -join "`n").Contains('[Chat is working correctly]')) 'English summary was not localized.'
+
+        $script:UiLanguage='ru'
+        $failedTls=[pscustomobject]@{Name='primary';Host='localhost';Port=[int]$ports.success;Tls=$true;Active=$true;Success=$false;Suggested=$null;GuestAlternative=$null}
+        $fallbackLocal=[pscustomobject]@{Programs=@();Services=@();Drivers=@();Adapters=@();FirewallRules=@();FirewallProfiles=@();Status='ok';FirewallComplete=$true;Os='Test';Notes=@();Antivirus=@();Proxy=$false}
+        $fallbackRun=[pscustomobject]@{Version='test';Time='2026-10-30T07:00:00Z';Admin=$false;Context=$networkContext;Profiles=@($failedTls);Tests=[Collections.Generic.List[object]]::new();Logs=@();Local=$fallbackLocal;Elapsed=0;Comparison=@();ReportPath=''}
+        Add-TestRecord $fallbackRun 'tcp' 'primary' 'localhost' $failedTls.Port 'IPv4' '127.0.0.1' 'ok' 'TCP_OK'
+        Add-TestRecord $fallbackRun 'tls' 'primary' 'localhost' $failedTls.Port 'IPv4' '127.0.0.1' 'error' 'TLS_FAILED'
+        Test-PlainAlternatives $fallbackRun $failedTls '127.0.0.1' @([int]$ports.reject)
+        Assert ($null -eq $failedTls.GuestAlternative) 'An open port with IRC refusal became a suggested connection.'
+        Assert (@($fallbackRun.Tests | Where-Object { $_.Kind -eq 'alternate' -and $_.Status -eq 'ok' }).Count -eq 1) 'Plain TCP result disappeared when the guest was refused.'
+        Assert (@($fallbackRun.Tests | Where-Object { $_.Kind -eq 'alternate_irc' -and $_.Code -eq 'IRC_REJECTED' }).Count -eq 1) 'Plain guest refusal was not recorded separately.'
+        Assert (-not ((Get-Recommendations $fallbackRun) -join ' ' -match 'отключите TLS')) 'TLS-off instructions were issued for TCP-only success.'
+        Test-PlainAlternatives $fallbackRun $failedTls '127.0.0.1' @([int]$ports.success)
+        Assert ($null -ne $failedTls.GuestAlternative -and $failedTls.GuestAlternative.Success -and -not $failedTls.GuestAlternative.Tls) 'A real alternate guest sign-in was not accepted.'
+        Assert ($failedTls.GuestAlternative.Port -eq $failedTls.Port) 'Wrong TLS on an otherwise correct port was not retested without TLS.'
+        $fallbackAdvice=@(Get-Recommendations $fallbackRun)
+        Assert ($fallbackAdvice[0] -match 'Вкладка с игровым чатом.*primary.*отключите TLS.*очистите поле пароля') 'Verified guest fallback lacks exact in-game profile/port/TLS/password steps.'
+        Assert ($fallbackAdvice[0].Contains([string]$ports.success)) 'Instructions point to an untested port.'
+        Assert ($fallbackAdvice[1] -match 'SASL.*регистрация.*недоступны') 'Guest fallback conceals the password/registration restriction.'
+        Assert (-not ($fallbackAdvice -contains (T 'netAdvice'))) 'A confirmed alternate sign-in is described as total connection failure.'
+        $plainReport=Get-ReportText $fallbackRun
+        Assert ($plainReport.Contains((T 'netOk')) -and -not $plainReport.Contains((T 'netFail'))) 'Report ignores a verified alternate guest sign-in.'
+        Assert ($plainReport.Contains('Гостевой вход без TLS') -and $plainReport.Contains('QUIT=True')) 'Report omits alternate sign-in/cleanup evidence.'
+        $script:CapturedUi.Clear(); Show-RunSummary $fallbackRun
+        $plainScreen=$script:CapturedUi -join "`n"
+        Assert ($plainScreen.Contains('Порт доступен; ошибка TLS') -and $plainScreen.Contains('Подтверждён гостевой вход')) 'Summary does not distinguish open TCP, failed TLS and working guest fallback.'
+        Assert ($plainScreen.Contains('отключите TLS') -and $plainScreen.Contains('SASL')) 'Primary screen hides the fallback action or password restriction.'
+        $script:UiLanguage='en'; $englishFallback=@(Get-Recommendations $fallbackRun)
+        Assert ($englishFallback[0] -match 'Game chat tab.*primary.*turn TLS off.*clear the password') 'English fallback instructions are incomplete.'
+        Assert ($englishFallback[1] -match 'SASL.*registration.*unavailable') 'English guest restriction is missing.'
+        $script:UiLanguage='ru'
+        $secureBackup=[pscustomobject]@{Name='backup';Host='secure.example.test';Port=6697;Tls=$true;Active=$false;Success=$true;Suggested=$null}
+        $fallbackRun.Profiles=@($failedTls,$secureBackup)
+        $preferred=@(Get-Recommendations $fallbackRun)
+        Assert ($preferred[0] -match 'backup.*6697.*включён' -and -not ($preferred -join ' ' -match 'отключите TLS')) 'Plain fallback was preferred over a verified TLS profile.'
+        $secureBackup.Success=$false
+        $secureBackup.Suggested=[pscustomobject]@{Name='backup';Host='secure.example.test';Port=6697;Tls=$true;Success=$true}
+        Assert ((Get-TestedAlternative $fallbackRun).Tls) 'A corrected TLS candidate on another profile was ignored.'
+        $beforeGuest=@($fallbackRun.Tests | Where-Object { $_.Kind -eq 'alternate_irc' }).Count
+        Test-PlainAlternatives $fallbackRun $secureBackup '127.0.0.1' @([int]$ports.success)
+        Assert (@($fallbackRun.Tests | Where-Object { $_.Kind -eq 'alternate_irc' }).Count -eq $beforeGuest) 'Unneeded guest sign-in was sent while a TLS candidate already worked.'
+        $deadlineProfile=[pscustomobject]@{Name='limited';Host='localhost';Port=6697;Tls=$true;Active=$false;Success=$false;Suggested=$null;GuestAlternative=$null}
+        try {
+            $script:Deadline=[DateTime]::UtcNow.AddSeconds(-1)
+            Test-PlainAlternatives $fallbackRun $deadlineProfile '127.0.0.1' @([int]$ports.success)
+            Assert ($null -eq $deadlineProfile.GuestAlternative) 'Unperformed guest sign-in was treated as verified after time budget expiry.'
+            Assert (@($fallbackRun.Tests | Where-Object { $_.Profile -eq 'limited' -and $_.Code -eq 'TIME_BUDGET' }).Count -eq 1) 'Alternative probe bypassed the overall deadline.'
+        } finally { $script:Deadline=$null }
+        $extraTls=[pscustomobject]@{Name='candidate_sirius';Host='sirius.hybridirc.com';Port=6697;Tls=$true;Active=$false;Success=$true;Suggested=$null;ProbeOnly=$true;EditProfileName='myprofile'}
+        $extraRun=[pscustomobject]@{Context=$networkContext;Profiles=@($myProfile,$extraTls);Tests=@();Logs=@();Local=$null}
+        $extraAdvice=@(Get-Recommendations $extraRun)
+        Assert ($extraAdvice[0] -match 'выберите «myprofile».*sirius.hybridirc.com.*6697') 'Working additional domain is not mapped to an actual editable game profile.'
+        Assert (-not $extraAdvice[0].Contains('candidate_sirius')) 'Internal scan label leaked into the profile instructions.'
+        $myProfile.Success=$true; $extraTls.Success=$false
+        $extraRun.Tests=@([pscustomobject]@{Kind='tls';Profile='candidate_sirius';Status='error'})
+        Assert (-not (@(Get-Recommendations $extraRun) -contains (T 'tlsAdvice'))) 'Failure of an optional domain suggests repairing a working active connection.'
+        $savedProbes=(Get-Item Function:\Get-ProbeProfiles).ScriptBlock
+        $savedWorker=(Get-Item Function:\Start-LocalWorker).ScriptBlock
+        $savedWeb=(Get-Item Function:\Get-WebTarget).ScriptBlock
+        $script:FixtureProfiles=@(1..5 | ForEach-Object {
+            [pscustomobject]@{Name=('fixture'+$_);Host='localhost';Port=[int]$ports.success;Tls=$false;Active=($_ -eq 1);ProbeOnly=($_ -gt 2);EditProfileName='fixture1'}
+        })
+        try {
+            function Get-ProbeProfiles { param($Context); return $script:FixtureProfiles }
+            function Start-LocalWorker { param($Context,$Profiles,$RemoteAddresses,$ReportRoot); return $null }
+            function Get-WebTarget { param($Context); return '' }
+            $orchestrated=Invoke-DiagnosticRun $networkContext $OutputRoot
+            Assert ($orchestrated.Profiles.Count -eq 5 -and @($orchestrated.Profiles | Where-Object { $_.Success }).Count -eq 5) 'Five-target DNS/port/guest workflow did not complete against real loopback servers.'
+            Assert ($orchestrated.PortScan.Count -ge 5 -and @($orchestrated.Tests | Where-Object { $_.Kind -eq 'port' -and $_.Status -eq 'ok' }).Count -eq 5) 'Full runner skipped the initial port survey.'
+            Assert ($orchestrated.Context.Profiles.Count -eq 2 -and $orchestrated.Profiles[4].EditProfileName -eq 'fixture1') 'Full runner changed saved profiles or lost the additional-address target mapping.'
+        } finally {
+            Set-Item Function:\Get-ProbeProfiles $savedProbes
+            Set-Item Function:\Start-LocalWorker $savedWorker
+            Set-Item Function:\Get-WebTarget $savedWeb
+        }
     } finally {
         Remove-Item Function:\Write-Host; Remove-Item Function:\Read-MenuDigit; Remove-Item Function:\Select-InstallationFolder
         $script:UseTerminalColors=$false; $script:UiLanguage='ru'; $context.BridgePaths=$oldPaths; $run.Context=$oldContext

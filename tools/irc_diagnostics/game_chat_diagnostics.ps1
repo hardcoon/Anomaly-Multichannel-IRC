@@ -14,7 +14,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$script:Version = '1.0.1'
+$script:Version = '1.0.3'
 $script:EntryPath = $PSCommandPath
 $script:EntryRoot = $PSScriptRoot
 $script:UiLanguage = if ($Language -in @('ru','en')) { $Language } elseif ((Get-UICulture).TwoLetterISOLanguageName -eq 'ru') { 'ru' } else { 'en' }
@@ -25,7 +25,9 @@ $script:DetailedOutput = $false
 $script:ConsoleColors = @{Gray='200;200;200';DarkGray='145;145;145';Green='118;201;143';Red='237;133;133';Yellow='225;193;115';Cyan='139;188;210'}
 $script:Ui = @{
     ru = @{
-        title='Диагностика игрового чата'; starting='Проверка начинается. Общий лимит ожидания: 90 секунд.'
+        title='Диагностика игрового чата'; starting='Проверка начинается. Общий лимит ожидания: 2 минуты.'
+        portSurvey='Проверяю поддерживаемые порты всех адресов…'
+        additional='дополнительный адрес'; familyUnavailable='Нет адреса нужной версии IP'
         elevate='Запуск от администратора. Подтвердите запрос Windows.'; cancelled='Запуск от администратора отменён.'
         fatal='Проверка не завершена'; report='Отчёт'; noReport='Отчёт пока не создан.'
         menu='1 — Повторить   2 — Подробности   3 — Папка отчёта;5 — Папка / режим проверки   9 — RU / EN   0 — Выход'
@@ -43,6 +45,10 @@ $script:Ui = @{
         configMissing='В выбранной папке не найден конфиг аддона.'; configAdvice='Выберите папку с gamedata/configs/pf_irc_chat_profiles.ltx клавишей 5. Для MO2 укажите папку установленного мода.'
         checkIncomplete='Проверка завершена не полностью. Подробности сохранены в отчёте.'
         profileReady='Доступен'; profileFailed='Нет подключения'; profileUnverified='Не проверено'
+        tcpReadyTlsFailed='Порт доступен; ошибка TLS'
+        guestReady='Подтверждён гостевой вход: {0}:{1}, TLS выключен.'
+        guestProfileAdvice='В игре: КПК → Вкладка с игровым чатом → шестерёнка → Профиль → Профили → выберите «{0}». Укажите адрес {1}, порт {2}, отключите TLS и нажмите «Сохранить». На странице входа очистите поле пароля и подключитесь без пароля.'
+        guestOnlyAdvice='Это гостевой вариант без шифрования. Вход по паролю SASL и регистрация в аддоне недоступны; каналы с обязательной авторизацией могут не пустить.'
         filesReady='Файл моста найден'; filesUnknown='Файлы аддона не проверялись'; details='Подробные результаты'
         actions='Что делать'; noFixes='Исправлений не требуется.'; networkNext='Чтобы проверить аддон, нажмите 5 и укажите его папку.'
         reportSaved='TXT-отчёт сохранён. Клавиша 3 — открыть его папку.'
@@ -58,7 +64,7 @@ $script:Ui = @{
         context='Источник настроек'; bundled='Конфиг аддона'; saved='Сохранённые профили игрока'; fallback='Стандартные настройки'
         badConfig='Обнаружены некорректные параметры профиля. Они не заменяются рабочими настройками молча.'
         profile='Профиль'; active='активный'; source='Настройки'; endpoint='Адрес'
-        dns='DNS'; ping='Ping'; tcp='TCP'; tls='TLS'; irc='Тестовый вход'; alternate='Сравнение без TLS'; web='Доступность веб-клиента'
+        dns='DNS'; ping='Ping'; tcp='TCP'; port='TCP-порт'; tls='TLS'; irc='Тестовый вход'; alternate='Сравнение без TLS'; alternate_irc='Гостевой вход без TLS'; web='Доступность веб-клиента'
         noIpv6='У этого имени нет IPv6-адреса. Это не ошибка.'; dnsOk='Адрес найден'; dnsFail='Не удалось получить адрес сервера'
         pingOk='Есть ответ'; pingFail='Нет ответа ICMP; TCP проверяется независимо'
         tcpOk='Соединение установлено'; tcpFail='Соединение не установлено'; tlsOk='Сертификат проверен'; tlsFail='Защищённое соединение не установлено'
@@ -100,7 +106,9 @@ $script:Ui = @{
         reason='Код результата'; date='Время'; stages='Подробные результаты'; programs='Сетевые программы'; rules='Правила'; recent='Последние события'; noConnect='Проверка не запускалась'
     }
     en = @{
-        title='Game chat diagnostics'; starting='Starting checks. Overall time budget: 90 seconds.'
+        title='Game chat diagnostics'; starting='Starting checks. Overall time budget: 2 minutes.'
+        portSurvey='Checking supported ports across all addresses…'
+        additional='additional address'; familyUnavailable='No address for the required IP version'
         elevate='Starting as administrator. Accept the Windows prompt.'; cancelled='Administrator launch was cancelled.'
         fatal='Checks did not finish'; report='Report'; noReport='No report has been created yet.'
         menu='1 — Repeat   2 — Details   3 — Report folder;5 — Folder / check mode   9 — RU / EN   0 — Exit'
@@ -118,6 +126,10 @@ $script:Ui = @{
         configMissing='The addon configuration was not found in the selected folder.'; configAdvice='Press 5 and select the folder containing gamedata/configs/pf_irc_chat_profiles.ltx. For MO2 select the installed mod folder.'
         checkIncomplete='The check did not finish completely. Details were saved in the report.'
         profileReady='Available'; profileFailed='Not connected'; profileUnverified='Not checked'
+        tcpReadyTlsFailed='Port reachable; TLS failed'
+        guestReady='Guest sign-in confirmed: {0}:{1}, TLS off.'
+        guestProfileAdvice='In game: PDA → Game chat tab → gear → Profile → Profiles → select “{0}”. Set address {1}, port {2}, turn TLS off and press “Save”. On the sign-in page clear the password field and connect without a password.'
+        guestOnlyAdvice='This is a guest connection without encryption. Password/SASL sign-in and registration in the addon are unavailable; channels requiring an authenticated account may refuse access.'
         filesReady='Bridge file found'; filesUnknown='Addon files were not checked'; details='Detailed results'
         actions='What to do'; noFixes='No changes required.'; networkNext='To check the addon, press 5 and select its folder.'
         reportSaved='TXT report saved. Press 3 to open its folder.'
@@ -133,7 +145,7 @@ $script:Ui = @{
         context='Configuration source'; bundled='Addon configuration'; saved='Saved player profiles'; fallback='Standard defaults'
         badConfig='Invalid profile settings were found. They are not silently replaced with working defaults.'
         profile='Profile'; active='active'; source='Settings'; endpoint='Endpoint'
-        dns='DNS'; ping='Ping'; tcp='TCP'; tls='TLS'; irc='Guest sign-in'; alternate='Plain TCP comparison'; web='Web client reachability'
+        dns='DNS'; ping='Ping'; tcp='TCP'; port='TCP port'; tls='TLS'; irc='Guest sign-in'; alternate='Plain TCP comparison'; alternate_irc='Guest sign-in without TLS'; web='Web client reachability'
         noIpv6='No IPv6 address for this hostname. This is not an error.'; dnsOk='Address resolved'; dnsFail='Could not resolve server address'
         pingOk='Reply received'; pingFail='No ICMP reply; TCP is tested independently'
         tcpOk='Connected'; tcpFail='Connection failed'; tlsOk='Certificate validated'; tlsFail='Secure connection failed'
@@ -278,6 +290,26 @@ namespace AnomalyIrcDiagnostics {
   public bool QuitSent, NickRetried, PongSent;
  }
  public static class NetworkProbe {
+  sealed class ScanGate { public readonly object Sync = new object(); public long LastStart = -500; }
+  public static ConnectionResult[] ScanPorts(string[] addresses, int[] ports, int timeoutMs, int totalMs) {
+   if (addresses.Length != ports.Length || addresses.Length > 512) throw new ArgumentException("Invalid port survey.");
+   ConnectionResult[] results = new ConnectionResult[addresses.Length];
+   Dictionary<string,ScanGate> gates = new Dictionary<string,ScanGate>();
+   foreach (string address in addresses) if (!gates.ContainsKey(address)) gates.Add(address,new ScanGate());
+   Stopwatch clock = Stopwatch.StartNew();
+   Parallel.For(0,addresses.Length,new ParallelOptions { MaxDegreeOfParallelism = 4 },delegate(int index) {
+    ScanGate gate = gates[addresses[index]];
+    lock (gate.Sync) {
+     int delay = Math.Max(0,500-(int)(clock.ElapsedMilliseconds-gate.LastStart));
+     if (clock.ElapsedMilliseconds+delay >= totalMs) { results[index] = new ConnectionResult { Code="TIME_BUDGET" }; return; }
+     if (delay > 0) System.Threading.Thread.Sleep(delay);
+     gate.LastStart = clock.ElapsedMilliseconds;
+    }
+    int left = Math.Min(timeoutMs,Math.Max(0,totalMs-(int)clock.ElapsedMilliseconds));
+    results[index] = left > 0 ? Connect(addresses[index],addresses[index],ports[index],false,false,left) : new ConnectionResult { Code="TIME_BUDGET" };
+   });
+   return results;
+  }
   static int Left(Stopwatch clock, int total, int stage) { return Math.Max(0, Math.Min(stage, total - (int)clock.ElapsedMilliseconds)); }
   static Exception Unwrap(Exception e) { while (e is AggregateException && e.InnerException != null) e = e.InnerException; return e; }
   static bool Wait(Task task, int ms) { return ms > 0 && task.Wait(ms); }
@@ -509,6 +541,30 @@ function Get-DiagnosticContext([string]$SelectedGame = '',[string]$SelectedAddon
     return $context
 }
 
+function Get-HybridPlainPorts {
+    return @(@(6667,7000)+@(6660..6669) | Select-Object -Unique)
+}
+function Get-ProbeProfiles([object]$Context) {
+    $profiles=@($Context.Profiles | Select-Object -First 8)
+    $hybrid=@($profiles | Where-Object { $_.Host -match '(^|\.)hybridirc\.com$' })
+    if (-not $hybrid.Count) { return $profiles }
+    $active=@($profiles | Where-Object { $_.Active } | Select-Object -First 1)
+    $edit=if ($active.Count) {$active[0].Name} else {$profiles[0].Name}
+    foreach ($target in @(@{Name='sirius';Host='sirius.hybridirc.com'},@{Name='ipv4';Host='ipv4.hybridirc.com'},@{Name='ipv6';Host='ipv6.hybridirc.com'})) {
+        if (@($profiles | Where-Object { $_.Host -eq $target.Host }).Count) { continue }
+        $profiles+=@([pscustomobject]@{Name=('candidate_'+$target.Name);Host=$target.Host;Port=6697;Tls=$true;Active=$false;Valid=$true;ProbeOnly=$true;EditProfileName=$edit})
+    }
+    return $profiles
+}
+function Select-ProbeAddresses([string]$HostName,[string[]]$Addresses) {
+    if ($HostName -eq 'ipv4.hybridirc.com') { return @($Addresses | Where-Object { $_ -notmatch ':' }) }
+    if ($HostName -eq 'ipv6.hybridirc.com') { return @($Addresses | Where-Object { $_ -match ':' }) }
+    return @($Addresses)
+}
+function Get-AdviceProfileName([object]$Profile) {
+    if ($Profile.PSObject.Properties['EditProfileName'] -and $Profile.EditProfileName) { return $Profile.EditProfileName }
+    return $Profile.Name
+}
 function Test-PortFilter([object[]]$Values,[int[]]$Ports) {
     foreach ($item in $Values) {
         foreach ($part in ([string]$item).Split(',')) {
@@ -634,7 +690,11 @@ function Start-LocalWorker([object]$Context,[object[]]$Profiles,[string[]]$Remot
     $folder=Join-Path $workRoot ([Guid]::NewGuid().ToString('N'))
     [void][IO.Directory]::CreateDirectory($folder)
     $inputFile=Join-Path $folder 'input.json'; $outputFile=Join-Path $folder 'output.json'
-    $inputData=@{BridgePaths=@($Context.BridgePaths);Ports=@($Profiles | ForEach-Object { $_.Port } | Select-Object -Unique);RemoteAddresses=$RemoteAddresses}
+    $checkedPorts=@($Profiles | ForEach-Object {
+        $_.Port
+        if ($_.Host -match '(^|\.)hybridirc\.com$') { 6697; Get-HybridPlainPorts }
+    } | Select-Object -Unique)
+    $inputData=@{BridgePaths=@($Context.BridgePaths);Ports=$checkedPorts;RemoteAddresses=$RemoteAddresses}
     [IO.File]::WriteAllText($inputFile,($inputData | ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
     $arguments=@('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$script:EntryPath,'-CollectLocal','-WorkerInput',$inputFile,'-WorkerOutput',$outputFile)
     $start=[Diagnostics.ProcessStartInfo]::new()
@@ -754,11 +814,67 @@ function Get-ReportDirectory([string]$Selected = '') {
     [void][IO.Directory]::CreateDirectory($path)
     return $path
 }
+function Find-PortSurveyResult([object]$Run,[object]$Profile,[string]$Address,[int]$Port) {
+    if (-not $Run.PSObject.Properties['PortScan']) { return $null }
+    return @($Run.PortScan | Where-Object { $_.Profile.Name -eq $Profile.Name -and $_.Profile.Host -eq $Profile.Host -and $_.Address -eq $Address -and $_.Port -eq $Port } | Select-Object -First 1).Probe
+}
+function Invoke-PortSurvey([object]$Run,[int[]]$HybridPorts = @()) {
+    if (-not $HybridPorts.Count) { $HybridPorts=@(6697)+@(Get-HybridPlainPorts) }
+    $plan=[Collections.Generic.List[object]]::new()
+    $allPorts=@(@($Run.Profiles | ForEach-Object { $_.Port })+$HybridPorts | Select-Object -Unique)
+    foreach ($port in $allPorts) {
+        foreach ($profile in $Run.Profiles) {
+            if ($port -ne $profile.Port -and ($profile.Host -notmatch '(^|\.)hybridirc\.com$' -or $port -notin $HybridPorts)) { continue }
+            foreach ($family in @('IPv4','IPv6')) {
+                $addresses=@($profile.Addresses | Where-Object { ($_ -match ':') -eq ($family -eq 'IPv6') } | Select-Object -First 1)
+                if ($addresses.Count) { $plan.Add([pscustomobject]@{Profile=$profile;Address=$addresses[0];Family=$family;Port=$port;Probe=$null}) }
+            }
+        }
+    }
+    $Run.PortScan=@($plan.ToArray())
+    if (-not $plan.Count) { return }
+    Write-Ui (T 'portSurvey') -ForegroundColor DarkGray
+    $budget=Get-TimeBudget 45000
+    $results=[AnomalyIrcDiagnostics.NetworkProbe]::ScanPorts([string[]]@($plan | ForEach-Object { $_.Address }),[int[]]@($plan | ForEach-Object { $_.Port }),2000,$budget)
+    for ($index=0; $index -lt $plan.Count; $index++) {
+        $item=$plan[$index]; $item.Probe=$results[$index]
+        Add-TestRecord $Run 'port' $item.Profile.Name $item.Profile.Host $item.Port $item.Family $item.Address $item.Probe.Tcp $item.Probe.Code
+    }
+}
+function Test-PlainAlternatives([object]$Run,[object]$Profile,[string]$Address,[int[]]$Ports = @()) {
+    if (-not $Ports.Count) { $Ports=@(Get-HybridPlainPorts) }
+    if (-not $Profile.PSObject.Properties['GuestAlternative']) {
+        $Profile | Add-Member -NotePropertyName GuestAlternative -NotePropertyValue $null
+    }
+    foreach ($port in $Ports) {
+        if ($port -eq $Profile.Port -and -not $Profile.Tls) { continue }
+        $known=Find-PortSurveyResult $Run $Profile $Address $port
+        if ($null -ne $known -and $known.Tcp -ne 'ok') { continue }
+        $guest=(-not $Profile.Success -and -not ($null -ne $Profile.Suggested -and $Profile.Suggested.Success) -and
+            -not ($null -ne $Profile.GuestAlternative -and $Profile.GuestAlternative.Success))
+        $budget=Get-TimeBudget $(if ($guest) {20000} else {3000})
+        if ($budget -le 0) {
+            Add-TestRecord $Run 'alternate' $Profile.Name $Profile.Host $port '' $Address 'skip' 'TIME_BUDGET'
+            continue
+        }
+        $probe=[AnomalyIrcDiagnostics.NetworkProbe]::Connect($Profile.Host,$Address,$port,$false,$guest,$budget)
+        $tcpCode=if ($probe.Tcp -eq 'ok') {'TCP_OK'} else {$probe.Code}
+        Add-TestRecord $Run 'alternate' $Profile.Name $Profile.Host $port '' $Address $probe.Tcp $tcpCode
+        if ($guest) {
+            $code=if ($probe.Irc -eq 'ok') {'IRC_OK'} elseif ($probe.Irc -eq 'skip') {'NOT_CHECKED'} else {$probe.Code}
+            $details=[pscustomobject]@{SocketError=$probe.SocketError;IrcReason=$probe.IrcReason;QuitSent=$probe.QuitSent;PongSent=$probe.PongSent}
+            Add-TestRecord $Run 'alternate_irc' $Profile.Name $Profile.Host $port '' $Address $probe.Irc $code $details
+            if ($probe.Irc -eq 'ok') {
+                $Profile.GuestAlternative=[pscustomobject]@{Name=$Profile.Name;Host=$Profile.Host;Port=$port;Tls=$false;Active=$Profile.Active;Success=$true;EditProfileName=(Get-AdviceProfileName $Profile)}
+            }
+        }
+    }
+}
 function Invoke-DiagnosticRun([object]$Context,[string]$ReportRoot) {
     Initialize-NetworkProbe
-    $script:Deadline=[DateTime]::UtcNow.AddSeconds(90)
+    $script:Deadline=[DateTime]::UtcNow.AddSeconds(120)
     $clock=[Diagnostics.Stopwatch]::StartNew()
-    $run=[pscustomobject]@{Version=$script:Version;Time=[DateTimeOffset]::Now.ToString('o');Admin=(Test-Administrator);Context=$Context;Tests=[Collections.Generic.List[object]]::new();Profiles=[Collections.Generic.List[object]]::new();Local=$null;Logs=@(Read-SafeLogSummary $Context.LogPath);Elapsed=0;ReportPath='';Recommendations=@();Comparison=@();Failure=''}
+    $run=[pscustomobject]@{Version=$script:Version;Time=[DateTimeOffset]::Now.ToString('o');Admin=(Test-Administrator);Context=$Context;Tests=[Collections.Generic.List[object]]::new();Profiles=[Collections.Generic.List[object]]::new();PortScan=@();Local=$null;Logs=@(Read-SafeLogSummary $Context.LogPath);Elapsed=0;ReportPath='';Recommendations=@();Comparison=@();Failure=''}
     $script:PartialRun=$run
     $worker=$null
     Reset-ConsoleScreen
@@ -766,18 +882,21 @@ function Invoke-DiagnosticRun([object]$Context,[string]$ReportRoot) {
     Write-Ui (T 'checking'); Write-Ui (T 'starting') -ForegroundColor DarkGray
     $remoteAddresses=@()
     try {
-        foreach ($profile in @($Context.Profiles | Select-Object -First 8)) {
-            $outcome=[pscustomobject]@{Name=$profile.Name;Host=$profile.Host;Port=$profile.Port;Tls=$profile.Tls;Active=$profile.Active;Addresses=@();Success=$false;Suggested=$null}
+        foreach ($profile in @(Get-ProbeProfiles $Context)) {
+            $outcome=[pscustomobject]@{Name=$profile.Name;Host=$profile.Host;Port=$profile.Port;Tls=$profile.Tls;Active=$profile.Active;Addresses=@();Success=$false;Suggested=$null;GuestAlternative=$null;ProbeOnly=([bool]$profile.ProbeOnly);EditProfileName=(Get-AdviceProfileName $profile);FamilyUnavailable=$false}
             $run.Profiles.Add($outcome)
             $budget=Get-TimeBudget 4000
             if ($budget -le 0) { Add-TestRecord $run 'dns' $profile.Name $profile.Host 0 '' '' 'skip' 'TIME_BUDGET'; continue }
             $dns=[AnomalyIrcDiagnostics.NetworkProbe]::Resolve($profile.Host,$budget)
-            $outcome.Addresses=@($dns.Addresses); $remoteAddresses+=@($dns.Addresses)
-            Add-TestRecord $run 'dns' $profile.Name $profile.Host 0 '' '' $(if ($dns.Code -eq 'DNS_OK') { 'ok' } else { 'error' }) $dns.Code
+            $outcome.Addresses=@(Select-ProbeAddresses $profile.Host @($dns.Addresses)); $remoteAddresses+=@($outcome.Addresses)
+            $code=$dns.Code; $status=if ($code -eq 'DNS_OK') {'ok'} else {'error'}
+            if ($code -eq 'DNS_OK' -and -not $outcome.Addresses.Count) { $code='NO_MATCHING_IP_FAMILY'; $status='info'; $outcome.FamilyUnavailable=$true }
+            Add-TestRecord $run 'dns' $profile.Name $profile.Host 0 '' '' $status $code
         }
         try { $worker=Start-LocalWorker $Context @($run.Profiles.ToArray()) @($remoteAddresses | Select-Object -Unique) $ReportRoot } catch {
             $run.Local=[pscustomobject]@{Status='partial';Programs=@();Services=@();Drivers=@();Adapters=@();Antivirus=@();Proxy=$false;FirewallRules=@();FirewallProfiles=@();FirewallComplete=$false;Os='';Notes=@('LOCAL_WORKER_START_FAILED')}
         }
+        Invoke-PortSurvey $run
         $profileNumber=0
         foreach ($profile in $run.Profiles) {
             $profileNumber++
@@ -792,24 +911,27 @@ function Invoke-DiagnosticRun([object]$Context,[string]$ReportRoot) {
                 $budget=Get-TimeBudget 23000
                 if ($budget -le 0) { Add-TestRecord $run 'tcp' $profile.Name $profile.Host $profile.Port $family.Name '' 'skip' 'TIME_BUDGET'; continue }
                 $address=$family.Addresses[0]
-                $probe=[AnomalyIrcDiagnostics.NetworkProbe]::Connect($profile.Host,$address,$profile.Port,$profile.Tls,(-not $profile.Success),$budget)
+                $known=Find-PortSurveyResult $run $profile $address $profile.Port
+                if ($null -ne $known -and $known.Tcp -ne 'ok') { $probe=$known }
+                else { $probe=[AnomalyIrcDiagnostics.NetworkProbe]::Connect($profile.Host,$address,$profile.Port,$profile.Tls,(-not $profile.Success),$budget) }
                 Add-TransportRecords $run $profile $address $family.Name $probe
                 if ($probe.Irc -eq 'ok') { $profile.Success=$true }
             }
             if ($profile.Host -match '(^|\.)hybridirc\.com$') {
                 if (($profile.Port -ne 6697 -or -not $profile.Tls) -and (-not $profile.Success -or 'sasl_tls_required' -in @((Get-CurrentLogIssues $run.Logs).Code)) -and (Get-TimeBudget 23000) -gt 0) {
-                    $corrected=[pscustomobject]@{Name=$profile.Name;Host=$profile.Host;Port=6697;Tls=$true;Active=$profile.Active;Success=$false}
+                    $corrected=[pscustomobject]@{Name=$profile.Name;Host=$profile.Host;Port=6697;Tls=$true;Active=$profile.Active;Success=$false;EditProfileName=(Get-AdviceProfileName $profile)}
                     $probe=[AnomalyIrcDiagnostics.NetworkProbe]::Connect($profile.Host,$first,6697,$true,$true,(Get-TimeBudget 23000))
                     Add-TransportRecords $run $corrected $first 'TLS-candidate' $probe 'suggested'
                     $corrected.Success=($probe.Irc -eq 'ok'); $profile.Suggested=$corrected
                 }
-                foreach ($port in @(6667,7000)) {
-                    if ($port -eq $profile.Port) { continue }
-                    $budget=Get-TimeBudget 3000
-                    if ($budget -le 0) { Add-TestRecord $run 'alternate' $profile.Name $profile.Host $port '' $first 'skip' 'TIME_BUDGET'; continue }
-                    $probe=[AnomalyIrcDiagnostics.NetworkProbe]::Connect($profile.Host,$first,$port,$false,$false,$budget)
-                    Add-TestRecord $run 'alternate' $profile.Name $profile.Host $port '' $first $probe.Tcp $probe.Code
-                }
+            }
+        }
+        foreach ($port in @(Get-HybridPlainPorts)) {
+            foreach ($profile in $run.Profiles) {
+                if ($profile.Host -notmatch '(^|\.)hybridirc\.com$' -or -not $profile.Addresses.Count) { continue }
+                $first=@($profile.Addresses | Where-Object { $_ -notmatch ':' } | Select-Object -First 1)
+                if (-not $first.Count) { $first=@($profile.Addresses | Select-Object -First 1) }
+                Test-PlainAlternatives $run $profile $first[0] @($port)
             }
         }
         $web=Get-WebTarget $Context; $budget=Get-TimeBudget 4000
@@ -841,6 +963,24 @@ function Get-CurrentLogIssues([object[]]$Events) {
     }
     return $pending
 }
+function Get-TestedAlternative([object]$Run) {
+    $active=@($Run.Profiles | Where-Object { $_.Active } | Select-Object -First 1)
+    if (-not $active.Count) { $active=@($Run.Profiles | Select-Object -First 1) }
+    $candidates=@()
+    if ($active.Count -and $null -ne $active[0].Suggested) { $candidates+=@($active[0].Suggested) }
+    $candidates+=@($Run.Profiles | Where-Object { $_.Success -and $_.Tls })
+    $candidates+=@($Run.Profiles | ForEach-Object { if ($null -ne $_.Suggested) { $_.Suggested } })
+    foreach ($candidate in $candidates) { if ($candidate.Success -and $candidate.Tls) { return $candidate } }
+    if ($active.Count -and $active[0].PSObject.Properties['GuestAlternative']) {
+        $candidate=$active[0].GuestAlternative
+        if ($null -ne $candidate -and $candidate.Success) { return $candidate }
+    }
+    foreach ($profile in $Run.Profiles) {
+        if ($profile.Success -and -not $profile.Tls) { return $profile }
+        if ($profile.PSObject.Properties['GuestAlternative'] -and $null -ne $profile.GuestAlternative -and $profile.GuestAlternative.Success) { return $profile.GuestAlternative }
+    }
+    return $null
+}
 function Get-RunVerdict([object]$Run) {
     $reasons=[Collections.Generic.List[string]]::new()
     $isNetworkOnly=Test-NetworkOnly $Run.Context
@@ -867,11 +1007,13 @@ function Get-Recommendations([object]$Run) {
     $active=@($Run.Profiles | Where-Object { $_.Active } | Select-Object -First 1)
     if ($active.Count -eq 0) { $active=@($Run.Profiles | Select-Object -First 1) }
     $full=@($Run.Profiles | Where-Object { $_.Success })
+    $alternative=Get-TestedAlternative $Run
+    $needNetworkFix=($active.Count -eq 0 -or -not $active[0].Success)
     if ($Run.Context.Issues.Count) { $items.Add((T 'badConfig')) }
-    if (@($Run.Tests | Where-Object { $_.Kind -eq 'dns' -and $_.Status -eq 'error' }).Count) { $items.Add((T 'dnsAdvice')) }
-    if (@($Run.Tests | Where-Object { $_.Kind -eq 'tls' -and $_.Status -eq 'error' }).Count) { $items.Add((T 'tlsAdvice')) }
-    if (@($Run.Tests | Where-Object { $_.Kind -eq 'irc' -and $_.Status -eq 'error' }).Count) { $items.Add((T 'ircAdvice')) }
-    if ($full.Count -eq 0) { $items.Add((T 'netAdvice')); $items.Add((T 'routerAdvice')) }
+    if ($needNetworkFix -and @($Run.Tests | Where-Object { $_.Kind -eq 'dns' -and $_.Status -eq 'error' }).Count) { $items.Add((T 'dnsAdvice')) }
+    if ($needNetworkFix -and @($Run.Tests | Where-Object { $_.Kind -eq 'tls' -and $_.Status -eq 'error' }).Count) { $items.Add((T 'tlsAdvice')) }
+    if ($needNetworkFix -and @($Run.Tests | Where-Object { $_.Kind -in @('irc','alternate_irc') -and $_.Status -eq 'error' }).Count) { $items.Add((T 'ircAdvice')) }
+    if ($full.Count -eq 0 -and $null -eq $alternative) { $items.Add((T 'netAdvice')); $items.Add((T 'routerAdvice')) }
     $local=$Run.Local
     if ($null -ne $local) {
         $activeFailed=($active.Count -gt 0 -and -not $active[0].Success)
@@ -900,12 +1042,15 @@ function Get-Recommendations([object]$Run) {
     if (-not $networkMode -and -not $Run.Context.SourcePath) { $items.Insert(0,(T 'configAdvice')) }
     if (-not $networkMode -and $Run.Context.KnownInstall -and -not $Run.Context.BridgePaths.Count) { $items.Insert(0,(T 'bridgeAdvice')) }
     if ($active.Count -and (-not $active[0].Success -or ('sasl_tls_required' -in @($currentIssues.Code) -and -not $active[0].Tls))) {
-        $replacement=$null
-        if ($null -ne $active[0].Suggested -and $active[0].Suggested.Success) { $replacement=$active[0].Suggested }
-        else { $available=@($Run.Profiles | Where-Object { $_.Success -and $_.Tls } | Select-Object -First 1); if ($available.Count) { $replacement=$available[0] } }
-        if ($null -ne $replacement) { $items.Insert(0,((T 'profileAdvice') -f $replacement.Name,$replacement.Host,$replacement.Port,$(if ($replacement.Tls) { T 'tlsOn' } else { T 'tlsOff' }))) }
+        if ($null -ne $alternative) {
+            if ($alternative.Tls) { $items.Insert(0,((T 'profileAdvice') -f (Get-AdviceProfileName $alternative),$alternative.Host,$alternative.Port,(T 'tlsOn'))) }
+            else {
+                $items.Insert(0,(T 'guestOnlyAdvice'))
+                $items.Insert(0,((T 'guestProfileAdvice') -f (Get-AdviceProfileName $alternative),$alternative.Host,$alternative.Port))
+            }
+        }
     }
-    if ($full.Count -eq 0 -and @($Run.Tests | Where-Object { $_.Kind -eq 'alternate' -and $_.Status -eq 'ok' }).Count) { $items.Add((T 'plainAdvice')) }
+    if ($full.Count -eq 0 -and $null -eq $alternative -and @($Run.Tests | Where-Object { $_.Kind -eq 'alternate' -and $_.Status -eq 'ok' }).Count) { $items.Add((T 'plainAdvice')) }
     $codes=@($currentIssues.Code)
     if ('sasl_failed' -in $codes) { $items.Insert(0,(T 'authAdvice')) }
     if ('sasl_tls_required' -in $codes) { $items.Add((T 'authTlsAdvice')) }
@@ -946,7 +1091,7 @@ function Get-ReportText([object]$Run) {
     $lines.Add((T 'elapsed')+': '+$Run.Elapsed)
     if ($null -ne $Run.Local) { $lines.Add((T 'os')+': '+$Run.Local.Os) }
     $lines.Add((T 'context')+': '+(T $Run.Context.Source)+' '+$Run.Context.SourcePath)
-    $lines.Add(''); $lines.Add($(if (@($Run.Profiles | Where-Object { $_.Success }).Count) {T 'netOk'} else {T 'netFail'}))
+    $lines.Add(''); $lines.Add($(if ($null -ne (Get-TestedAlternative $Run)) {T 'netOk'} else {T 'netFail'}))
     $lines.Add((T 'separate')); $lines.Add((T 'privacy')); $lines.Add('')
     if ($Run.Context.Issues.Count) {
         $lines.Add((T 'badConfig'))
@@ -959,7 +1104,7 @@ function Get-ReportText([object]$Run) {
             foreach ($key in @('SocketError','CertificateErrors','ChainStatus','Protocol','IrcReason')) {
                 if ($entry.Details.$key) { $lines.Add('  '+$key+'='+[string]$entry.Details.$key) }
             }
-            if ($entry.Kind -eq 'irc' -and $entry.Status -eq 'ok') { $lines.Add('  QUIT='+[string]$entry.Details.QuitSent+'; PONG='+[string]$entry.Details.PongSent) }
+            if ($entry.Kind -in @('irc','alternate_irc') -and $entry.Status -eq 'ok') { $lines.Add('  QUIT='+[string]$entry.Details.QuitSent+'; PONG='+[string]$entry.Details.PongSent) }
         }
     }
     $lines.Add(''); $lines.Add((T 'bridge')+':')
@@ -1015,9 +1160,19 @@ function Show-RunSummary([object]$Run) {
     foreach ($connectionProfile in $Run.Profiles) {
         $state=if ($connectionProfile.Success) {T 'profileReady'} else {T 'profileFailed'}
         $failed=@($Run.Tests | Where-Object { $_.Profile -eq $connectionProfile.Name -and $_.Kind -in @('dns','tcp','tls','irc') -and $_.Status -eq 'error' -and $_.Family -ne 'TLS-candidate' } | Select-Object -Last 1)
-        if (-not $connectionProfile.Success -and $failed.Count) { $state+=' ['+$failed[0].Code+']' }
-        $name=$connectionProfile.Name; if ($connectionProfile.Active) { $name+=' ('+(T 'active')+')' }
+        if (-not $connectionProfile.Success -and $failed.Count) {
+            if ($failed[0].Kind -eq 'tls') { $state=T 'tcpReadyTlsFailed' }
+            $state+=' ['+$failed[0].Code+']'
+        }
+        if ($connectionProfile.FamilyUnavailable) { $state=T 'familyUnavailable' }
+        $name=$connectionProfile.Name
+        if ($connectionProfile.Active) { $name+=' ('+(T 'active')+')' }
+        if ($connectionProfile.ProbeOnly) { $name=T 'additional' }
         Write-Ui ('  '+$name+': '+$connectionProfile.Host+':'+$connectionProfile.Port+' — '+$state) -ForegroundColor $(if ($connectionProfile.Success) {'Green'} else {'Yellow'})
+    }
+    $alternative=Get-TestedAlternative $Run
+    if ($null -ne $alternative -and -not $alternative.Tls -and @($Run.Profiles | Where-Object { $_.Active -and -not $_.Success }).Count) {
+        Write-Ui ('  '+((T 'guestReady') -f $alternative.Host,$alternative.Port)) -ForegroundColor Yellow
     }
     Write-Ui ''
     Write-Ui (T 'actions') -ForegroundColor Cyan
