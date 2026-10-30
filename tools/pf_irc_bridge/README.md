@@ -1,12 +1,17 @@
 # pf_irc_bridge source
 
-Bridge **1.4.1**, bundled with addon **0.2.5**. Optional account sign-in uses
+Bridge **1.4.2**, included with addon **0.2.6**. Optional account sign-in uses
 SASL PLAIN over TLS before channel joins. Saved credentials live outside the
 game in `%LOCALAPPDATA%\AnomalyMultichannelIRC\credentials`, protected for
 the current Windows user. Passwords are excluded from diagnostics and history.
 Guest sign-in preserves an existing saved password.
 
-Channel joins are queued through registration, JOIN and MODE verification.
+Up to four channels can pass registration, JOIN and MODE verification at the
+same time. A slow or missing response for one channel does not hold every
+other channel. Channel commands allow an initial burst of four, then refill
+at two per second; ChanServ INFO queries are spaced by at least 500 ms.
+Their deadlines start when sent, and cancelled generations are discarded.
+Registration and required modes still gate each channel independently.
 Delayed MODE replies receive up to two retries. Initial NAMES comes from JOIN;
 WHOIS enrichment waits until queued joins finish. Ordinary NickServ/ChanServ
 notices remain visible; only owned automatic INFO report replies are hidden.

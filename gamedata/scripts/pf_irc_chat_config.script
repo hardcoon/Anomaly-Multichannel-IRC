@@ -30,6 +30,7 @@ local notification_exceptions_path = nil
 
 local settings_cache = nil
 local muted_cache = nil
+local muted_revision = 0
 local notification_exceptions_cache = nil
 local identity_cache = nil
 local command_cache = nil
@@ -866,8 +867,12 @@ function mute(identity, nick)
     if #identity > 200 or identity:find("[\r\n;=]") then
         return false, "identity_invalid"
     end
-    load_muted()[identity] = trim(nick)
-    return save_muted()
+    local muted = load_muted()
+    local previous = muted[identity]
+    muted[identity] = trim(nick)
+    local ok, error_code = save_muted()
+    if not ok then muted[identity] = previous else muted_revision = muted_revision + 1 end
+    return ok, error_code
 end
 
 function unmute(identity)
@@ -875,8 +880,16 @@ function unmute(identity)
     if identity == "" or #identity > 200 or identity:find("[\r\n;=]") then
         return false, "identity_invalid"
     end
-    load_muted()[identity] = nil
-    return save_muted()
+    local muted = load_muted()
+    local previous = muted[identity]
+    muted[identity] = nil
+    local ok, error_code = save_muted()
+    if not ok then muted[identity] = previous else muted_revision = muted_revision + 1 end
+    return ok, error_code
+end
+
+function get_muted_revision()
+    return muted_revision
 end
 
 function list_muted()

@@ -481,6 +481,37 @@ function pf_irc_user_row:OpenQuery()
     self.owner:QuerySelectedUser()
 end
 
+class "pf_irc_blacklist_row" (CUIScriptWnd)
+
+function pf_irc_blacklist_row:__init(owner, entry, xml) super()
+    self.owner = owner
+    self.identity = tostring(entry.identity or "")
+    self.user_nick = tostring(entry.nick or "")
+    xml:InitWindow("blacklist_row", 0, self)
+    self.nick = xml:InitTextWnd("blacklist_row:nick", self)
+    self.nick:SetEllipsis(true)
+    self.nick:SetText(self.user_nick ~= "" and pf_irc_text_codec.to_ui(self.user_nick) or
+        translated("pf_irc_blacklist_unknown"))
+    xml:InitFrameLine("blacklist_row:separator", self)
+    self.restore_button = xml:Init3tButton("blacklist_row:restore", self)
+    self:Register(self.restore_button, "blacklist_restore")
+    self:AddCallback("blacklist_restore", ui_events.BUTTON_CLICKED, self.Restore, self)
+    self:SetAutoDelete(false)
+    self:Show(true)
+    self:Enable(true)
+end
+
+function pf_irc_blacklist_row:__finalize()
+end
+
+function pf_irc_blacklist_row:Update()
+    CUIScriptWnd.Update(self)
+end
+
+function pf_irc_blacklist_row:Restore()
+    self.owner:UnmuteBlacklistEntry(self.identity, self.user_nick)
+end
+
 class "pf_irc_profile_item" (CUIListBoxItem)
 
 function pf_irc_profile_item:__init(profile_name, text_width) super(27)
@@ -514,6 +545,9 @@ function pf_irc_chat_tab:__init() super()
     self.history_scroll_anchor = nil
     self.pending_message_scroll_frames = 0
     self.user_rows = {}
+    self.blacklist_rows = {}
+    self.blacklist_revision = nil
+    self.blacklist_language = nil
     self.dialog_rows = {}
     self.user_action_target = nil
     self.user_action_identity = nil
@@ -723,6 +757,13 @@ function pf_irc_chat_tab:__init() super()
     self.channel_panel = xml:InitStatic("settings:channel_panel", self.settings)
     self.notifications_panel = xml:InitStatic("settings:notifications_panel", self.settings)
     self.display_panel = xml:InitStatic("settings:display_panel", self.settings)
+    self.blacklist_panel = xml:InitStatic("settings:blacklist_panel", self.settings)
+    self.blacklist_caption = xml:InitTextWnd("settings:blacklist_caption", self.settings)
+    self.blacklist_count = xml:InitTextWnd("settings:blacklist_count", self.settings)
+    self.blacklist_help = xml:InitTextWnd("settings:blacklist_help", self.settings)
+    self.blacklist_empty = xml:InitTextWnd("settings:blacklist_empty", self.settings)
+    self.blacklist_result = xml:InitTextWnd("settings:blacklist_result", self.settings)
+    self.blacklist_list = xml:InitScrollView("settings:blacklist_list", self.settings)
     self.public_panel = xml:InitStatic("settings:public_panel", self.settings)
     self.private_panel = xml:InitStatic("settings:private_panel", self.settings)
     local labels = { "profile_label", "address_label", "channel_label", "port_label", "tls_label",
@@ -755,6 +796,7 @@ function pf_irc_chat_tab:__init() super()
     self.settings_tab_channels = xml:Init3tButton("settings:tab_channels", self.settings)
     self.settings_tab_notifications = xml:Init3tButton("settings:tab_notifications", self.settings)
     self.settings_tab_display = xml:Init3tButton("settings:tab_display", self.settings)
+    self.settings_tab_blacklist = xml:Init3tButton("settings:tab_blacklist", self.settings)
     self.address = xml:InitStatic("settings:address", self.settings)
     self.channel = xml:InitStatic("settings:channel", self.settings)
     self.channel_mask = xml:InitStatic("settings:channel_mask", self.settings)
@@ -832,6 +874,7 @@ function pf_irc_chat_tab:__init() super()
     self:Register(self.settings_tab_channels, "settings_tab_channels")
     self:Register(self.settings_tab_notifications, "settings_tab_notifications")
     self:Register(self.settings_tab_display, "settings_tab_display")
+    self:Register(self.settings_tab_blacklist, "settings_tab_blacklist")
     self:Register(self.settings_channel_list, "settings_channel_list")
     self:Register(self.settings_channel_add, "settings_channel_add")
     self:Register(self.settings_channel_delete, "settings_channel_delete")
@@ -854,6 +897,8 @@ function pf_irc_chat_tab:__init() super()
         self.ShowNotificationSettingsTab, self)
     self:AddCallback("settings_tab_display", ui_events.BUTTON_CLICKED,
         self.ShowDisplaySettingsTab, self)
+    self:AddCallback("settings_tab_blacklist", ui_events.BUTTON_CLICKED,
+        self.ShowBlacklistSettingsTab, self)
     self:AddCallback("settings_channel_list", ui_events.LIST_ITEM_CLICKED,
         self.SelectSettingsChannelFromList, self)
     self:AddCallback("settings_channel_add", ui_events.BUTTON_CLICKED,
@@ -1013,6 +1058,8 @@ function pf_irc_chat_tab:__init() super()
         self.quick_channel_key_hitbox, 64, 28)
     self.settings:Show(false)
     self.settings_shade:Show(false)
+    self:SetSettingsWindows({ self.blacklist_panel, self.blacklist_caption, self.blacklist_count,
+        self.blacklist_help, self.blacklist_empty, self.blacklist_list, self.blacklist_result }, false)
     self.registration_view = pf_irc_registration_view.create(self, xml)
     self:SyncLoginFromProfile()
     self:ApplyLanguage()
@@ -1613,6 +1660,7 @@ function pf_irc_chat_tab:Refresh(force)
     self.last_revision = state.revision
     local page = state.chat_open and "chat" or "login"
     local settings_open = self.settings:IsShown()
+    if settings_open and self.settings_tab == "blacklist" then self:RefreshBlacklist(false) end
     self.chat:Show(page == "chat" and not settings_open)
     self.login:Show(page == "login" and not settings_open)
     for _, widget in ipairs({ self.language_ru, self.language_en, self.language_slash,
@@ -2359,6 +2407,12 @@ function pf_irc_chat_tab:ShowSettingsPage(page)
         display[#display + 1] = labels[key]
     end
     self:SetSettingsWindows(display, page == "display")
+    self:SetSettingsWindows({ self.blacklist_panel, self.blacklist_caption, self.blacklist_count,
+        self.blacklist_help, self.blacklist_empty, self.blacklist_list, self.blacklist_result }, page == "blacklist")
+    if page == "blacklist" then
+        self.blacklist_result:SetText("")
+        self:RefreshBlacklist(true)
+    end
     if page == "channels" then self:RefreshSensitiveSettings() end
     self:RefreshSettingsDeletionState()
 end
@@ -2377,6 +2431,49 @@ end
 
 function pf_irc_chat_tab:ShowDisplaySettingsTab()
     self:ShowSettingsPage("display")
+end
+
+function pf_irc_chat_tab:ShowBlacklistSettingsTab()
+    self:ShowSettingsPage("blacklist")
+end
+
+function pf_irc_chat_tab:RefreshBlacklist(force)
+    local revision = pf_irc_chat_config.get_muted_revision()
+    local language = pf_irc_localization.language()
+    if not force and revision == self.blacklist_revision and language == self.blacklist_language then return end
+    local entries = pf_irc_chat_config.list_muted()
+    local scroll = self.blacklist_list:GetCurrentScrollPos()
+    self.blacklist_list:Clear()
+    self.blacklist_rows = {}
+    for _, entry in ipairs(entries) do
+        local row = pf_irc_blacklist_row(self, entry, self.row_xml)
+        self.blacklist_list:AddWindow(row, true)
+        row:SetAutoDelete(false)
+        self.blacklist_rows[#self.blacklist_rows + 1] = row
+    end
+    self.blacklist_list:SetScrollPos(scroll)
+    self.blacklist_count:SetText(string.format(translated("pf_irc_blacklist_count"), #entries))
+    self.blacklist_empty:Show(#entries == 0)
+    self.blacklist_list:Show(#entries > 0)
+    self.blacklist_list:Enable(#entries > 0)
+    self.blacklist_revision, self.blacklist_language = revision, language
+end
+
+function pf_irc_chat_tab:UnmuteBlacklistEntry(identity, nick)
+    if not self.settings:IsShown() or self.settings_tab ~= "blacklist" then return end
+    self:ReleaseInlineInput()
+    local ok, error_code = pf_irc_chat.unmute(identity)
+    if ok then
+        self:Refresh(true)
+        local name = tostring(nick or "")
+        name = name ~= "" and pf_irc_text_codec.to_ui(name) or translated("pf_irc_blacklist_unknown")
+        self.blacklist_result:SetText(string.format(translated("pf_irc_blacklist_unmuted"), name))
+        self.blacklist_result:SetTextColor(GetARGB(255, 125, 180, 110))
+    else
+        self.blacklist_result:SetText(translated("pf_irc_blacklist_unmute_failed"))
+        self.blacklist_result:SetTextColor(GetARGB(255, 235, 95, 75))
+        ui_trace("blacklist restore failed: " .. tostring(error_code))
+    end
 end
 
 function pf_irc_chat_tab:CommitSettingsChannel()

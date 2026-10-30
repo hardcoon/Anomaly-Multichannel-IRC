@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+    <string id="pf_irc_settings_tab_blacklist"><text>Blacklist</text></string>
+    <string id="pf_irc_blacklist_help"><text>Messages from these users are hidden.</text></string>
+    <string id="pf_irc_blacklist_count"><text>Total: %d</text></string>
+    <string id="pf_irc_blacklist_empty"><text>Your blacklist is empty.</text></string>
+    <string id="pf_irc_blacklist_restore"><text>Unblock</text></string>
+    <string id="pf_irc_blacklist_unknown"><text>Unknown user</text></string>
+    <string id="pf_irc_blacklist_unmuted"><text>Messages from %s are visible again.</text></string>
+    <string id="pf_irc_blacklist_unmute_failed"><text>Could not unblock this user. Check access to the blacklist file.</text></string>
+</string_table>

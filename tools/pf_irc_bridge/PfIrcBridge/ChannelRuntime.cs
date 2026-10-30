@@ -23,6 +23,11 @@ internal sealed class ChannelRuntime
 
 	public bool ModeVerified { get; set; }
 	public int ModeVerificationAttempts { get; set; }
+	public bool ModeQueryPending { get; set; }
+	public bool GuardVerified { get; set; }
+	public bool JoinQueued { get; set; }
+	public bool JoinInProgress { get; set; }
+	public int WorkGeneration { get; set; }
 
 	public bool Ready { get; set; }
 
@@ -45,6 +50,11 @@ internal sealed class ChannelRuntime
 
 	public void ResetForConnection()
 	{
+		WorkGeneration++;
+		ModeQueryPending = false;
+		GuardVerified = false;
+		JoinQueued = false;
+		JoinInProgress = false;
 		Users.Clear();
 		NamesSnapshot = null;
 		Parted = false;

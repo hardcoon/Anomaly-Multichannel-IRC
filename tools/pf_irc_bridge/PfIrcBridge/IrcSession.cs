@@ -35,6 +35,8 @@ internal sealed class IrcSession : IAsyncDisposable
 	private readonly CancellationTokenSource stop = new CancellationTokenSource();
 
 	private readonly SemaphoreSlim sendLock = new SemaphoreSlim(1, 1);
+	private readonly SemaphoreSlim channelPumpLock = new SemaphoreSlim(1, 1);
+	private readonly ChannelCommandQueue channelCommands;
 
 	private readonly object channelLock = new object();
 
@@ -44,7 +46,9 @@ internal sealed class IrcSession : IAsyncDisposable
 
 	private readonly Dictionary<string, Participant> participants = new Dictionary<string, Participant>(StringComparer.OrdinalIgnoreCase);
 
-	private readonly Queue<string> guardQueue = new Queue<string>();
+	private readonly Queue<ChannelRuntime> joinQueue = new();
+	private sealed record GuardInfoRequest(ChannelRuntime Channel, int Generation, DateTime Expires);
+	private readonly List<GuardInfoRequest> guardInfoRequests = new();
 
 	private readonly LinkedList<string> whoisQueue = new LinkedList<string>();
 
@@ -57,9 +61,6 @@ internal sealed class IrcSession : IAsyncDisposable
 	private StreamWriter? writer;
 
 	private string currentNick;
-
-	private string? activeGuardChannel;
-	private string? activeChannelJoin;
 
 	// INFO is a multiline private NOTICE response. Registration can be
 	// confirmed by its header, but its remaining fields still belong to our
@@ -101,13 +102,14 @@ internal sealed class IrcSession : IAsyncDisposable
 		: this(profile, settings, emit, null, null) { }
 
 	public IrcSession(ConnectionProfile profile, BridgeSettings settings, Func<string[], Task> emit,
-		SaslCredentials? credentials, Func<Task>? onAuthenticated)
+		SaslCredentials? credentials, Func<Task>? onAuthenticated, Func<DateTime>? channelClock = null)
 	{
 		this.profile = profile;
 		this.settings = settings;
 		this.emit = emit;
 		this.credentials = credentials;
 		this.onAuthenticated = onAuthenticated;
+		channelCommands = new ChannelCommandQueue(channelClock);
 		serverSequence = settings.ResolveServerSequence(profile.Address);
 		currentNick = profile.Nick;
 		foreach (ChannelProfile channel in profile.Channels)
@@ -230,47 +232,41 @@ internal sealed class IrcSession : IAsyncDisposable
 
 	public async Task JoinChannelAsync(ChannelProfile definition)
 	{
-		bool flag = false;
+		bool partPrevious = false;
+		bool reuse = false;
 		ChannelRuntime channel;
 		lock (channelLock)
 		{
 			if (channels.TryGetValue(definition.Name, out ChannelRuntime value))
 			{
 				channel = value;
-				flag = channel.Joined && channel.Definition != definition;
+				reuse = !channel.Removed && !channel.Parted && channel.Definition == definition &&
+					(channel.Ready || channel.JoinQueued || channel.JoinInProgress);
+				partPrevious = !reuse && (channel.Joined || channel.JoinSent);
 				channel.Definition = definition;
 				channel.Removed = false;
-				channel.Parted = false;
 			}
 			else
 			{
 				channel = new ChannelRuntime(definition);
 				channels[definition.Name] = channel;
 			}
+			if (!reuse) channel.ResetForConnection();
 		}
 		if (!registered || writer == null)
 		{
 			await EmitChannelStateAsync(channel, "waiting", "Waiting for IRC registration.");
 			return;
 		}
-		if (channel.Ready && !flag)
+		if (reuse)
 		{
 			await EmitChannelStateAsync(channel, channel.State, channel.Detail);
 			return;
 		}
-		if (flag)
+		if (partPrevious)
 		{
 			await SendRawAsync("PART " + channel.Definition.Name + " :Channel settings changed", stop.Token);
 		}
-		channel.Users.Clear();
-		channel.NamesSnapshot = null;
-		channel.WaitingGuard = false;
-		channel.JoinSent = false;
-		channel.Joined = false;
-		channel.ModeVerified = false;
-		channel.ModeVerificationAttempts = 0;
-		channel.Ready = false;
-		ReleaseChannelJoin(channel);
 		await BeginChannelJoinAsync(channel, stop.Token);
 	}
 
@@ -285,7 +281,7 @@ internal sealed class IrcSession : IAsyncDisposable
 		channel.Parted = true;
 		channel.Ready = false;
 		channel.WaitingGuard = false;
-		if (channel.Joined && writer != null)
+		if ((channel.Joined || channel.JoinSent) && writer != null)
 		{
 			await SendRawAsync("PART " + channel.Definition.Name + " :Left from IRC client", stop.Token);
 		}
@@ -298,8 +294,8 @@ internal sealed class IrcSession : IAsyncDisposable
 			channel.Definition.Name
 		});
 		await EmitChannelStateAsync(channel, "parted", "PART");
-		ReleaseChannelJoin(channel);
-		await BeginNextGuardAsync(stop.Token);
+		CancelChannelJoin(channel);
+		await PumpChannelWorkAsync(stop.Token);
 		await RecomputeReadyAsync();
 	}
 
@@ -319,7 +315,7 @@ internal sealed class IrcSession : IAsyncDisposable
 		channel.Parted = true;
 		channel.Ready = false;
 		channel.WaitingGuard = false;
-		if (channel.Joined && writer != null)
+		if ((channel.Joined || channel.JoinSent) && writer != null)
 		{
 			await SendRawAsync("PART " + channel.Definition.Name + " :Removed from IRC profile", stop.Token);
 		}
@@ -327,7 +323,7 @@ internal sealed class IrcSession : IAsyncDisposable
 		{
 			channels.Remove(channel.Definition.Name);
 		}
-		ReleaseChannelJoin(channel);
+		CancelChannelJoin(channel);
 		await emit(new string[2]
 		{
 			"USERS_CLEAR",
@@ -340,7 +336,7 @@ internal sealed class IrcSession : IAsyncDisposable
 			"removed",
 			string.Empty
 		});
-		await BeginNextGuardAsync(stop.Token);
+		await PumpChannelWorkAsync(stop.Token);
 		await RecomputeReadyAsync();
 	}
 
@@ -583,9 +579,12 @@ internal sealed class IrcSession : IAsyncDisposable
 		whoisQueue.Clear();
 		whoisPending.Clear();
 		whoisPresence.Clear();
-		guardQueue.Clear();
-		activeGuardChannel = null;
-		activeChannelJoin = null;
+		lock (channelLock)
+		{
+			joinQueue.Clear();
+			channelCommands.Clear();
+			guardInfoRequests.Clear();
+		}
 		guardInfoRepliesPending = 0;
 		guardInfoReplyDeadline = DateTime.MinValue;
 		ChannelRuntime[] array = ChannelSnapshot();
@@ -689,10 +688,10 @@ internal sealed class IrcSession : IAsyncDisposable
 		while (!cancellationToken.IsCancellationRequested)
 		{
 			sasl?.CheckTimeout(DateTime.UtcNow);
-			if (await Task.WhenAny(pendingRead, Task.Delay(500, cancellationToken)) != pendingRead)
+			await CheckChannelTimeoutsAsync(channelCommands.Now, cancellationToken);
+			if (await Task.WhenAny(pendingRead, Task.Delay(100, cancellationToken)) != pendingRead)
 			{
 				DateTime now = DateTime.UtcNow;
-				await CheckChannelTimeoutsAsync(now, cancellationToken);
 				if (settings.HeartbeatEnabled && registered && heartbeatToken != null && now - heartbeatSentUtc >= settings.HeartbeatReplyTimeout)
 				{
 					heartbeatMissed++;
@@ -711,7 +710,7 @@ internal sealed class IrcSession : IAsyncDisposable
 					heartbeatSentUtc = now;
 					await SendRawAsync("PING :" + heartbeatToken, cancellationToken);
 				}
-				if (ready && activeChannelJoin == null && now >= nextWhoisUtc && whoisQueue.Count > 0)
+				if (ready && !HasPendingChannelWork() && now >= nextWhoisUtc && whoisQueue.Count > 0)
 				{
 					string value = whoisQueue.First.Value;
 					whoisQueue.RemoveFirst();
@@ -824,6 +823,11 @@ internal sealed class IrcSession : IAsyncDisposable
 				UpsertFromPrefix(message.Prefix);
 				if (message.Nick.Equals(currentNick, StringComparison.OrdinalIgnoreCase))
 				{
+					if (channel3.Removed || channel3.Parted || !channel3.JoinSent)
+					{
+						await SendRawAsync("PART " + channel3.Definition.Name + " :Cancelled channel join", cancellationToken);
+						return;
+					}
 					channel3.Joined = true;
 					channel3.JoinDeadline = DateTime.MaxValue;
 					await EmitChannelStateAsync(channel3, "joined", channel3.Definition.Name);
@@ -852,7 +856,8 @@ internal sealed class IrcSession : IAsyncDisposable
 		if (message.Command == "324" && message.Parameters.Count >= 3)
 		{
 			ChannelRuntime channel3 = FindChannel(message.Parameters[1]);
-			if (channel3 == null || !channel3.Joined)
+			if (channel3 == null || !channel3.Joined || channel3.Removed || channel3.Parted ||
+				channel3.ModeVerified || channel3.ModeVerificationAttempts == 0)
 			{
 				return;
 			}
@@ -868,6 +873,7 @@ internal sealed class IrcSession : IAsyncDisposable
 				return;
 			}
 			channel3.ModeVerified = true;
+			channel3.ModeQueryPending = false;
 			channel3.ModeDeadline = DateTime.MaxValue;
 			channel3.Ready = true;
 			GetOrCreateParticipant(currentNick).InstallId = profile.InstallId;
@@ -882,7 +888,7 @@ internal sealed class IrcSession : IAsyncDisposable
 			}
 			await RecomputeReadyAsync();
 			ReleaseChannelJoin(channel3);
-			await BeginNextGuardAsync(cancellationToken);
+			await PumpChannelWorkAsync(cancellationToken);
 			return;
 		}
 		if (message.Command == "353" && message.Parameters.Count >= 4)
@@ -1221,27 +1227,36 @@ internal sealed class IrcSession : IAsyncDisposable
 			!message.Nick.Equals("ChanServ", StringComparison.OrdinalIgnoreCase) ||
 			!message.Parameters[0].Equals(currentNick, StringComparison.OrdinalIgnoreCase)) return false;
 
-		DateTime now = DateTime.UtcNow;
+		DateTime now = channelCommands.Now;
 		if (now > guardInfoReplyDeadline) guardInfoRepliesPending = 0;
 		string text = SanitizeText(message.Parameters[^1]).Trim();
 		string lowered = text.ToLowerInvariant();
-		ChannelRuntime? channel = activeGuardChannel == null ? null : FindChannel(activeGuardChannel);
-		if (channel != null && MentionsChannel(text, channel.Definition.Name))
+		bool negative = lowered.Contains("не зарегистрирован") || lowered.Contains("not registered") ||
+			lowered.Contains("isn't registered") || lowered.Contains("not been registered");
+		bool header = !negative && (lowered.Contains("информация") || lowered.Contains("information") || lowered.Contains("registered"));
+		GuardInfoRequest? request = null;
+		lock (channelLock)
 		{
-			if (lowered.Contains("не зарегистрирован") || lowered.Contains("not registered") ||
-				lowered.Contains("isn't registered") || lowered.Contains("not been registered"))
+			guardInfoRequests.RemoveAll(item => item.Expires < now);
+			if (negative || header)
 			{
-				await CompleteGuardAsync(false, "channel_unregistered",
-					"The configured channel is not registered; JOIN was intentionally cancelled.", token);
-				return true;
+				int index = guardInfoRequests.FindIndex(item => MentionsChannel(text, item.Channel.Definition.Name));
+				if (index >= 0) { request = guardInfoRequests[index]; guardInfoRequests.RemoveAt(index); }
 			}
-			if (lowered.Contains("информация") || lowered.Contains("information") || lowered.Contains("registered"))
+		}
+		if (request != null)
+		{
+			if (header)
 			{
-				guardInfoRepliesPending = Math.Min(16, guardInfoRepliesPending + 1);
+				guardInfoRepliesPending = Math.Min(64, guardInfoRepliesPending + 1);
 				guardInfoReplyDeadline = now.AddSeconds(10);
-				await CompleteGuardAsync(true, string.Empty, string.Empty, token);
-				return true;
 			}
+			ChannelRuntime channel = request.Channel;
+			if (ReferenceEquals(FindChannel(channel.Definition.Name), channel) &&
+				channel.WorkGeneration == request.Generation && channel.WaitingGuard && !channel.Parted && !channel.Removed)
+				await CompleteGuardAsync(channel, !negative, negative ? "channel_unregistered" : string.Empty,
+					negative ? "The configured channel is not registered; JOIN was intentionally cancelled." : string.Empty, token);
+			return true;
 		}
 		if (guardInfoRepliesPending == 0) return false;
 		string marker = text.Trim('*', ' ', '\t');
@@ -1275,114 +1290,147 @@ internal sealed class IrcSession : IAsyncDisposable
 
 	private async Task BeginChannelJoinAsync(ChannelRuntime channel, CancellationToken token)
 	{
-		if (channel.Removed || channel.Parted || channel.Ready || channel.JoinSent || channel.WaitingGuard)
-		{
-			return;
-		}
 		lock (channelLock)
 		{
-			if (!guardQueue.Any(name => name.Equals(channel.Definition.Name, StringComparison.OrdinalIgnoreCase)) &&
-				!string.Equals(activeChannelJoin, channel.Definition.Name, StringComparison.OrdinalIgnoreCase))
-			{
-				guardQueue.Enqueue(channel.Definition.Name);
-			}
+			if (channel.Removed || channel.Parted || channel.Ready || channel.JoinSent || channel.WaitingGuard || channel.JoinQueued || channel.JoinInProgress) return;
+			channel.JoinQueued = true;
+			joinQueue.Enqueue(channel);
 		}
 		await EmitChannelStateAsync(channel, "waiting", channel.Definition.Name);
-		await BeginNextGuardAsync(token);
+		await PumpChannelWorkAsync(token);
 	}
 
-	private async Task BeginNextGuardAsync(CancellationToken token)
+	private async Task PumpChannelWorkAsync(CancellationToken token)
 	{
-		if (activeChannelJoin != null || !registered || writer == null)
+		await channelPumpLock.WaitAsync(token);
+		try
 		{
-			return;
-		}
-		ChannelRuntime channel = null;
-		lock (channelLock)
-		{
-			if (activeChannelJoin != null) return;
-			while (guardQueue.Count > 0 && channel == null)
+			while (true)
 			{
-				string key = guardQueue.Dequeue();
-				if (channels.TryGetValue(key, out ChannelRuntime value) && !value.Removed && !value.Parted && !value.Joined)
+				ChannelCommand? command;
+				lock (channelLock)
 				{
-					channel = value;
+					if (!registered || writer == null) return;
+					int active = channels.Values.Count(value => value.JoinInProgress && !value.Removed && !value.Parted);
+					while (active < ChannelCommandQueue.ConcurrentChannels && joinQueue.Count > 0)
+					{
+						ChannelRuntime channel = joinQueue.Dequeue();
+						if (!channels.TryGetValue(channel.Definition.Name, out var current) || !ReferenceEquals(current, channel) ||
+							!channel.JoinQueued || channel.Removed || channel.Parted || channel.Ready || channel.JoinInProgress) continue;
+						channel.JoinQueued = false;
+						channel.JoinInProgress = true;
+						channel.GuardVerified = !channel.Definition.RequireRegisteredChannel;
+						active++;
+						channelCommands.Enqueue(channel, channel.GuardVerified ? ChannelCommandKind.Join : ChannelCommandKind.Guard);
+					}
+					if (!channelCommands.TryTake(IsChannelCommandValid, out command)) return;
+				}
+				await SendChannelCommandAsync(command!, token);
+			}
+		}
+		finally { channelPumpLock.Release(); }
+	}
+
+	private bool IsChannelCommandValid(ChannelCommand command)
+	{
+		ChannelRuntime channel = command.Channel;
+		if (channel.WorkGeneration != command.Generation || channel.Removed || channel.Parted ||
+			!channels.TryGetValue(channel.Definition.Name, out var current) || !ReferenceEquals(current, channel)) return false;
+		return command.Kind switch
+		{
+			ChannelCommandKind.Guard => channel.JoinInProgress && !channel.GuardVerified && !channel.WaitingGuard && !channel.JoinSent,
+			ChannelCommandKind.Join => channel.JoinInProgress && channel.GuardVerified && !channel.JoinSent && !channel.Joined,
+			_ => channel.Joined && !channel.ModeVerified && channel.ModeQueryPending
+		};
+	}
+
+	private async Task SendChannelCommandAsync(ChannelCommand command, CancellationToken token)
+	{
+		ChannelRuntime channel = command.Channel;
+		string line;
+		await sendLock.WaitAsync(token);
+		try
+		{
+			StreamWriter? currentWriter;
+			lock (channelLock)
+			{
+				if (!registered || writer == null || !IsChannelCommandValid(command)) return;
+				currentWriter = writer;
+				DateTime now = channelCommands.Now;
+				switch (command.Kind)
+				{
+				case ChannelCommandKind.Guard:
+					channel.WaitingGuard = true;
+					channel.GuardDeadline = now.AddSeconds(7);
+					guardInfoRequests.RemoveAll(item => item.Expires < now);
+					guardInfoRequests.Add(new GuardInfoRequest(channel, command.Generation, now.AddSeconds(30)));
+					DiagnosticLog.Write("channel_guard_query", "channel=" + channel.Definition.Name);
+					line = "PRIVMSG ChanServ :INFO " + channel.Definition.Name;
+					break;
+				case ChannelCommandKind.Join:
+					channel.JoinSent = true;
+					channel.JoinDeadline = now.AddSeconds(12);
+					line = "JOIN " + channel.Definition.Name + (string.IsNullOrEmpty(channel.Definition.Key) ? string.Empty : " " + channel.Definition.Key);
+					break;
+				default:
+					channel.ModeQueryPending = false;
+					channel.ModeVerificationAttempts++;
+					channel.ModeDeadline = now.AddSeconds(8);
+					DiagnosticLog.Write("channel_modes_query", $"channel={channel.Definition.Name} attempt={channel.ModeVerificationAttempts}");
+					line = "MODE " + channel.Definition.Name;
+					break;
 				}
 			}
-			if (channel != null)
-			{
-				activeChannelJoin = channel.Definition.Name;
-				activeGuardChannel = channel.Definition.RequireRegisteredChannel ? channel.Definition.Name : null;
-			}
+			await WriteRawLockedAsync(currentWriter, line);
 		}
-		if (channel != null)
+		finally { sendLock.Release(); }
+		string[]? state = null;
+		lock (channelLock)
 		{
-			if (!channel.Definition.RequireRegisteredChannel)
+			if (channel.WorkGeneration == command.Generation && !channel.Removed && !channel.Parted &&
+				(command.Kind == ChannelCommandKind.Guard && channel.WaitingGuard || command.Kind == ChannelCommandKind.Join && !channel.Joined))
 			{
-				await SendJoinAsync(channel, token);
-				return;
+				channel.State = command.Kind == ChannelCommandKind.Guard ? "verifying_channel" : "joining";
+				channel.Detail = channel.Definition.Name;
+				state = new[] { "CHANNEL_STATE", channel.Definition.Name, channel.State, channel.Detail };
 			}
-			channel.WaitingGuard = true;
-			channel.GuardDeadline = DateTime.UtcNow.AddSeconds(7.0);
-			DiagnosticLog.Write("channel_guard_query", "channel=" + channel.Definition.Name);
-			await EmitChannelStateAsync(channel, "verifying_channel", channel.Definition.Name);
-			await SendRawAsync("PRIVMSG ChanServ :INFO " + channel.Definition.Name, token);
 		}
+		if (state != null) await emit(state);
 	}
 
-	private async Task CompleteGuardAsync(bool success, string code, string detail, CancellationToken token)
+	private async Task CompleteGuardAsync(ChannelRuntime channel, bool success, string code, string detail, CancellationToken token)
 	{
-		string text = activeGuardChannel;
-		activeGuardChannel = null;
-		DiagnosticLog.Write("channel_guard_result", $"channel={text} success={success} code={code}");
-		ChannelRuntime channelRuntime = ((text == null) ? null : FindChannel(text));
-		if (channelRuntime != null)
+		channel.WaitingGuard = false;
+		channel.GuardDeadline = DateTime.MaxValue;
+		DiagnosticLog.Write("channel_guard_result", $"channel={channel.Definition.Name} success={success} code={code}");
+		if (!success) await FailChannelAsync(channel, code, detail);
+		else
 		{
-			channelRuntime.WaitingGuard = false;
-			channelRuntime.GuardDeadline = DateTime.MaxValue;
-			if (!success)
+			lock (channelLock)
 			{
-				await FailChannelAsync(channelRuntime, code, detail);
+				channel.GuardVerified = true;
+				channelCommands.Enqueue(channel, ChannelCommandKind.Join);
 			}
-			else
-			{
-				await SendJoinAsync(channelRuntime, token);
-			}
-		}
-		await BeginNextGuardAsync(token);
-	}
-
-	private async Task SendJoinAsync(ChannelRuntime channel, CancellationToken token)
-	{
-		if (!channel.Removed && !channel.Parted && !channel.JoinSent)
-		{
-			channel.JoinSent = true;
-			channel.ModeVerificationAttempts = 0;
-			channel.JoinDeadline = DateTime.UtcNow.AddSeconds(12.0);
-			await EmitChannelStateAsync(channel, "joining", channel.Definition.Name);
-			string text = (string.IsNullOrEmpty(channel.Definition.Key) ? string.Empty : (" " + channel.Definition.Key));
-			await SendRawAsync("JOIN " + channel.Definition.Name + text, token);
+			await PumpChannelWorkAsync(token);
 		}
 	}
 
 	private async Task CheckChannelTimeoutsAsync(DateTime now, CancellationToken token)
 	{
-		if (activeGuardChannel != null)
-		{
-			ChannelRuntime channelRuntime = FindChannel(activeGuardChannel);
-			if (channelRuntime == null || channelRuntime.GuardDeadline < now)
-			{
-				await CompleteGuardAsync(success: false, "channel_unverified", "ChanServ did not confirm that the configured channel is registered.", token);
-			}
-		}
 		ChannelRuntime[] array = ChannelSnapshot();
 		foreach (ChannelRuntime channelRuntime2 in array)
 		{
+			if (channelRuntime2.Removed || channelRuntime2.Parted) continue;
+			if (channelRuntime2.WaitingGuard && channelRuntime2.GuardDeadline < now)
+			{
+				await CompleteGuardAsync(channelRuntime2, false, "channel_unverified", "ChanServ did not confirm that the configured channel is registered.", token);
+				continue;
+			}
 			if (channelRuntime2.JoinSent && !channelRuntime2.Joined && channelRuntime2.JoinDeadline < now)
 			{
 				await FailChannelAsync(channelRuntime2, "join_timeout", "Timed out while joining the channel.");
 			}
-			else if (channelRuntime2.Joined && !channelRuntime2.ModeVerified && channelRuntime2.ModeDeadline < now)
+			else if (channelRuntime2.Joined && !channelRuntime2.ModeVerified && !channelRuntime2.ModeQueryPending && channelRuntime2.ModeDeadline < now)
 			{
 				if (channelRuntime2.ModeVerificationAttempts < 3 && writer != null)
 					await RequestChannelModesAsync(channelRuntime2, token);
@@ -1390,25 +1438,42 @@ internal sealed class IrcSession : IAsyncDisposable
 					await FailChannelAsync(channelRuntime2, "mode_unverified", "The required channel modes could not be verified.");
 			}
 		}
+		await PumpChannelWorkAsync(token);
 	}
 
 	private void ReleaseChannelJoin(ChannelRuntime channel)
 	{
 		lock (channelLock)
 		{
-			if (string.Equals(activeChannelJoin, channel.Definition.Name, StringComparison.OrdinalIgnoreCase))
-				activeChannelJoin = null;
-			if (string.Equals(activeGuardChannel, channel.Definition.Name, StringComparison.OrdinalIgnoreCase))
-				activeGuardChannel = null;
+			channel.JoinInProgress = false;
 		}
+	}
+
+	private void CancelChannelJoin(ChannelRuntime channel)
+	{
+		lock (channelLock)
+		{
+			channel.WorkGeneration++;
+			channel.JoinInProgress = false;
+			channel.JoinQueued = false;
+			channel.ModeQueryPending = false;
+		}
+	}
+
+	private bool HasPendingChannelWork()
+	{
+		lock (channelLock) return channels.Values.Any(channel => channel.JoinQueued || channel.JoinInProgress);
 	}
 
 	private async Task RequestChannelModesAsync(ChannelRuntime channel, CancellationToken token)
 	{
-		channel.ModeVerificationAttempts++;
-		channel.ModeDeadline = DateTime.UtcNow.AddSeconds(8);
-		DiagnosticLog.Write("channel_modes_query", $"channel={channel.Definition.Name} attempt={channel.ModeVerificationAttempts}");
-		await SendRawAsync("MODE " + channel.Definition.Name, token);
+		lock (channelLock)
+		{
+			if (channel.Removed || channel.Parted || !channel.Joined || channel.ModeVerified || channel.ModeQueryPending) return;
+			channel.ModeQueryPending = true;
+			channelCommands.Enqueue(channel, ChannelCommandKind.Modes);
+		}
+		await PumpChannelWorkAsync(token);
 	}
 
 	private async Task FailChannelAsync(ChannelRuntime channel, string code, string detail)
@@ -1436,9 +1501,9 @@ internal sealed class IrcSession : IAsyncDisposable
 			detail
 		});
 		await EmitChannelStateAsync(channel, "blocked", detail);
-		ReleaseChannelJoin(channel);
+		CancelChannelJoin(channel);
 		await RecomputeReadyAsync();
-		await BeginNextGuardAsync(stop.Token);
+		await PumpChannelWorkAsync(stop.Token);
 	}
 
 	private async Task RecomputeReadyAsync()
@@ -1779,21 +1844,24 @@ internal sealed class IrcSession : IAsyncDisposable
 	private async Task SendRawAsync(string line, CancellationToken cancellationToken)
 	{
 		StreamWriter currentWriter = writer ?? throw new IOException("IRC writer is not available.");
-		if (line.IndexOfAny(new char[3] { '\r', '\n', '\0' }) >= 0)
-		{
-			throw new InvalidDataException("IRC line contains a prohibited control character.");
-		}
 		await sendLock.WaitAsync(cancellationToken);
 		try
 		{
-			DiagnosticLog.Write("irc_tx", DescribeOutboundCommand(line));
-			await currentWriter.WriteLineAsync(line);
-			await currentWriter.FlushAsync();
+			await WriteRawLockedAsync(currentWriter, line);
 		}
 		finally
 		{
 			sendLock.Release();
 		}
+	}
+
+	private async Task WriteRawLockedAsync(StreamWriter currentWriter, string line)
+	{
+		if (line.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0)
+			throw new InvalidDataException("IRC line contains a prohibited control character.");
+		DiagnosticLog.Write("irc_tx", DescribeOutboundCommand(line));
+		await currentWriter.WriteLineAsync(line);
+		await currentWriter.FlushAsync();
 	}
 
 	private string DescribeOutboundCommand(string line)
