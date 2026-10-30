@@ -14,6 +14,14 @@ bridge is provided as `bin/pf_irc_bridge.exe`.
 Both variants provide the same chat features; history storage differs. Install
 one variant. History is not transferred between variants automatically.
 
+## Diagnostics for players
+
+[Download Game chat diagnostics 1.0.1](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.5/Game-Chat-Diagnostics-1.0.1.zip).
+This optional standalone utility is primarily for players who cannot connect
+to the chat. It supports both the standard and SQLite addon versions, checks
+connectivity, looks for potential network restrictions and saves a TXT report
+with recommendations. [Quick start](tools/irc_diagnostics/README_EN.md).
+
 ## Documentation
 
 - [Registration window and INI settings for modders](docs/REGISTRATION_CONFIGURATION_EN.md).
