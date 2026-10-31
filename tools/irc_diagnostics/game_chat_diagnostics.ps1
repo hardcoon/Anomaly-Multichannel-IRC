@@ -14,7 +14,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$script:Version = '1.0.3'
+$script:Version = '1.0.4'
 $script:EntryPath = $PSCommandPath
 $script:EntryRoot = $PSScriptRoot
 $script:UiLanguage = if ($Language -in @('ru','en')) { $Language } elseif ((Get-UICulture).TwoLetterISOLanguageName -eq 'ru') { 'ru' } else { 'en' }
@@ -25,7 +25,12 @@ $script:DetailedOutput = $false
 $script:ConsoleColors = @{Gray='200;200;200';DarkGray='145;145;145';Green='118;201;143';Red='237;133;133';Yellow='225;193;115';Cyan='139;188;210'}
 $script:Ui = @{
     ru = @{
-        title='Диагностика игрового чата'; starting='Проверка начинается. Общий лимит ожидания: 2 минуты.'
+        waitingProbe='Пауза перед следующей попыткой: {0} сек.'; wss='WebSocket'; wssProfileAdvice='В игре: КПК → Вкладка с игровым чатом → шестерёнка → Профиль → Профили → выберите «{0}». Адрес {1}, транспорт WSS, порт {2}, TLS включён, путь WSS {3}. Нажмите «Сохранить» и подключитесь.'
+        safetyBan='Сервер сообщил об ограничении. Проверки остановлены на 10 минут. Закройте другие программы с автоподключением. Не повторяйте попытки до {0}. Если отказ сохраняется после паузы, отправьте отчёт в support@hybridirc.com.'
+        safetyWait='Проверки приостановлены: {1}. Новая попытка возможна после {0}. Повторный запуск не снимает паузу.'
+        safetyState='Нельзя безопасно начать проверку: другая копия утилиты уже работает или файл ограничений недоступен. Закройте другую копию и проверьте права на папку отчётов в LocalAppData.'
+        reasonRepeat='пауза между запусками'; reasonLimit='достигнут предел попыток за 10 минут'; reasonBudget='достигнут лимит времени проверки'
+        title='Диагностика игрового чата'; starting='Проверка начинается. Последовательно, с паузами от 5 секунд. Лимит: 4 минуты.'
         portSurvey='Проверяю поддерживаемые порты всех адресов…'
         additional='дополнительный адрес'; familyUnavailable='Нет адреса нужной версии IP'
         elevate='Запуск от администратора. Подтвердите запрос Windows.'; cancelled='Запуск от администратора отменён.'
@@ -106,7 +111,12 @@ $script:Ui = @{
         reason='Код результата'; date='Время'; stages='Подробные результаты'; programs='Сетевые программы'; rules='Правила'; recent='Последние события'; noConnect='Проверка не запускалась'
     }
     en = @{
-        title='Game chat diagnostics'; starting='Starting checks. Overall time budget: 2 minutes.'
+        waitingProbe='Waiting {0} seconds before the next attempt.'; wss='WebSocket'; wssProfileAdvice='In game: PDA → Game chat tab → gear → Profile → Profiles → select "{0}". Set address {1}, transport WSS, port {2}, TLS on, WSS path {3}. Save and reconnect.'
+        safetyBan='The server reported a restriction. Checks stopped for 10 minutes. Close other auto-reconnecting clients. Do not retry before {0}. If the refusal persists after the pause, send the report to support@hybridirc.com.'
+        safetyWait='Checks paused: {1}. Next attempt after {0}. Restarting does not clear the pause.'
+        safetyState='Cannot safely start: another copy is running or the guard state is inaccessible. Close the other copy and check access to the diagnostics folder in LocalAppData.'
+        reasonRepeat='pause between runs'; reasonLimit='10-minute attempt limit reached'; reasonBudget='check time limit reached'
+        title='Game chat diagnostics'; starting='Starting checks. Sequential checks, at least 5 seconds apart. Limit: 4 minutes.'
         portSurvey='Checking supported ports across all addresses…'
         additional='additional address'; familyUnavailable='No address for the required IP version'
         elevate='Starting as administrator. Accept the Windows prompt.'; cancelled='Administrator launch was cancelled.'
@@ -278,38 +288,19 @@ using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 
 namespace AnomalyIrcDiagnostics {
  public class DnsResult { public string Code; public string[] Addresses = new string[0]; }
  public class ConnectionResult {
-  public string Code = "NOT_CHECKED", Tcp = "skip", Tls = "skip", Irc = "skip";
-  public string SocketError = "", CertificateErrors = "", ChainStatus = "", Protocol = "", IrcReason = "";
+  public string Code = "NOT_CHECKED", Tcp = "skip", Tls = "skip", Wss = "skip", Irc = "skip";
+  public string SocketError = "", CertificateErrors = "", ChainStatus = "", Protocol = "", IrcReason = "", Subprotocol = "", UpgradeStatus = "";
   public long TcpMs, TlsMs, IrcMs;
   public bool QuitSent, NickRetried, PongSent;
  }
  public static class NetworkProbe {
-  sealed class ScanGate { public readonly object Sync = new object(); public long LastStart = -500; }
-  public static ConnectionResult[] ScanPorts(string[] addresses, int[] ports, int timeoutMs, int totalMs) {
-   if (addresses.Length != ports.Length || addresses.Length > 512) throw new ArgumentException("Invalid port survey.");
-   ConnectionResult[] results = new ConnectionResult[addresses.Length];
-   Dictionary<string,ScanGate> gates = new Dictionary<string,ScanGate>();
-   foreach (string address in addresses) if (!gates.ContainsKey(address)) gates.Add(address,new ScanGate());
-   Stopwatch clock = Stopwatch.StartNew();
-   Parallel.For(0,addresses.Length,new ParallelOptions { MaxDegreeOfParallelism = 4 },delegate(int index) {
-    ScanGate gate = gates[addresses[index]];
-    lock (gate.Sync) {
-     int delay = Math.Max(0,500-(int)(clock.ElapsedMilliseconds-gate.LastStart));
-     if (clock.ElapsedMilliseconds+delay >= totalMs) { results[index] = new ConnectionResult { Code="TIME_BUDGET" }; return; }
-     if (delay > 0) System.Threading.Thread.Sleep(delay);
-     gate.LastStart = clock.ElapsedMilliseconds;
-    }
-    int left = Math.Min(timeoutMs,Math.Max(0,totalMs-(int)clock.ElapsedMilliseconds));
-    results[index] = left > 0 ? Connect(addresses[index],addresses[index],ports[index],false,false,left) : new ConnectionResult { Code="TIME_BUDGET" };
-   });
-   return results;
-  }
   static int Left(Stopwatch clock, int total, int stage) { return Math.Max(0, Math.Min(stage, total - (int)clock.ElapsedMilliseconds)); }
   static Exception Unwrap(Exception e) { while (e is AggregateException && e.InnerException != null) e = e.InnerException; return e; }
   static bool Wait(Task task, int ms) { return ms > 0 && task.Wait(ms); }
@@ -349,6 +340,113 @@ namespace AnomalyIrcDiagnostics {
   static void Send(Stream stream, string line) {
    byte[] bytes = Encoding.ASCII.GetBytes(line + "\r\n"); stream.WriteTimeout = 1500; stream.Write(bytes,0,bytes.Length);
   }
+
+  static bool IsRestriction(string line) {
+   string l=line.ToLowerInvariant();
+   return l.Contains("temporarily banned") || l.Contains("banned from") || l.Contains("z-lined") || l.Contains("k-lined") || l.Contains("g-lined") || l.Contains("too many connections") || l.Contains("too many times") || l.Contains("too many connection attempts") || l.Contains("throttl") || l.Contains("excess flood");
+  }
+  static void ReadExact(Stream stream, byte[] bytes, int count, Stopwatch clock, int totalMs) {
+   int offset=0;
+   while (offset<count) {
+    int left=Left(clock,totalMs,15000); if (left<=0) throw new IOException("Read timeout");
+    Task<int> read=stream.ReadAsync(bytes,offset,count-offset);
+    if (!Wait(read,left) || read.Result==0) throw new IOException("Incomplete frame");
+    offset+=read.Result;
+   }
+  }
+  static Stream UpgradeWebSocket(Stream stream,string host,int port,string path,Stopwatch clock,int totalMs,ConnectionResult result) {
+   byte[] nonce=new byte[16]; using (RandomNumberGenerator rng=RandomNumberGenerator.Create()) rng.GetBytes(nonce);
+   string key=Convert.ToBase64String(nonce);
+   string authority=(host.Contains(":") ? "["+host+"]" : host)+":"+port;
+   string request="GET "+path+" HTTP/1.1\r\nHost: "+authority+"\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: "+key+"\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary.ircv3.net, text.ircv3.net, binary\r\n\r\n";
+   byte[] data=Encoding.ASCII.GetBytes(request); stream.WriteTimeout=1500; stream.Write(data,0,data.Length);
+   MemoryStream header=new MemoryStream(); byte[] one=new byte[1];
+   while (header.Length<8192) {
+    ReadExact(stream,one,1,clock,totalMs); header.WriteByte(one[0]);
+    byte[] raw=header.GetBuffer(); int n=(int)header.Length;
+    if (n>=4 && raw[n-4]==13 && raw[n-3]==10 && raw[n-2]==13 && raw[n-1]==10) break;
+   }
+   string response=Encoding.ASCII.GetString(header.ToArray()); header.Dispose();
+   if (!response.EndsWith("\r\n\r\n")) throw new IOException("Header limit");
+   string[] lines=response.Split(new string[] {"\r\n"},StringSplitOptions.None);
+   int httpStatus; if (lines[0].Length>=12 && Int32.TryParse(lines[0].Substring(9,3),out httpStatus)) result.UpgradeStatus=httpStatus.ToString();
+   if (!lines[0].StartsWith("HTTP/1.1 101 ")) {
+    if (lines[0].StartsWith("HTTP/1.1 429 ")) result.IrcReason="CONNECTION_LIMIT";
+    if (lines[0].StartsWith("HTTP/1.1 403 ")) result.IrcReason="ACCESS_DENIED";
+    throw new IOException("Upgrade refused");
+   }
+   Dictionary<string,string> fields=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+   for (int i=1;i<lines.Length;i++) {
+    int colon=lines[i].IndexOf(':'); if (colon<=0) continue;
+    string name=lines[i].Substring(0,colon).Trim(); if (fields.ContainsKey(name)) throw new IOException("Duplicate header");
+    fields.Add(name,lines[i].Substring(colon+1).Trim());
+   }
+   string expected; using (SHA1 sha=SHA1.Create()) expected=Convert.ToBase64String(sha.ComputeHash(Encoding.ASCII.GetBytes(key+"258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+   if (!fields.ContainsKey("Sec-WebSocket-Accept") || fields["Sec-WebSocket-Accept"]!=expected || !fields.ContainsKey("Upgrade") || !fields["Upgrade"].Equals("websocket",StringComparison.OrdinalIgnoreCase) || !fields.ContainsKey("Connection") || Array.FindIndex(fields["Connection"].Split(','),x=>x.Trim().Equals("Upgrade",StringComparison.OrdinalIgnoreCase))<0) throw new IOException("Invalid upgrade");
+
+   result.Subprotocol=fields.ContainsKey("Sec-WebSocket-Protocol") ? fields["Sec-WebSocket-Protocol"] : "";
+   if (result.Subprotocol!="" && result.Subprotocol!="binary" && result.Subprotocol!="binary.ircv3.net" && result.Subprotocol!="text.ircv3.net") throw new IOException("Invalid IRC subprotocol");
+   return new IrcWebSocketStream(stream,clock,totalMs,result.Subprotocol);
+  }
+  sealed class IrcWebSocketStream : Stream {
+   readonly Stream inner; readonly Stopwatch clock; readonly int total; readonly byte messageType; readonly bool legacy;
+   byte[] pending=new byte[0]; int offset; bool closed;
+   readonly UTF8Encoding utf8=new UTF8Encoding(false,true);
+   public IrcWebSocketStream(Stream inner,Stopwatch clock,int total,string protocol) { this.inner=inner; this.clock=clock; this.total=total; messageType=(byte)(protocol=="text.ircv3.net"?1:2); legacy=protocol=="" || protocol=="binary"; }
+   public override bool CanRead { get { return true; } } public override bool CanWrite { get { return true; } } public override bool CanSeek { get { return false; } }
+   public override long Length { get { throw new NotSupportedException(); } } public override long Position { get { throw new NotSupportedException(); } set { throw new NotSupportedException(); } }
+   public override int WriteTimeout { get { return inner.WriteTimeout; } set { inner.WriteTimeout=value; } }
+   public override void Flush() { inner.Flush(); }
+   public override long Seek(long offset,SeekOrigin origin) { throw new NotSupportedException(); } public override void SetLength(long value) { throw new NotSupportedException(); }
+   void Frame(byte opcode,byte[] data,int at,int count) {
+    if (count>8192) throw new IOException("Frame limit");
+    byte[] mask=new byte[4]; using (RandomNumberGenerator rng=RandomNumberGenerator.Create()) rng.GetBytes(mask);
+    MemoryStream frame=new MemoryStream(); frame.WriteByte((byte)(128|opcode));
+    if (count<126) frame.WriteByte((byte)(128|count));
+    else { frame.WriteByte(254); frame.WriteByte((byte)(count>>8)); frame.WriteByte((byte)count); }
+    frame.Write(mask,0,4); for(int i=0;i<count;i++) frame.WriteByte((byte)(data[at+i]^mask[i%4]));
+    byte[] bytes=frame.ToArray(); frame.Dispose(); inner.Write(bytes,0,bytes.Length);
+   }
+   public override void Write(byte[] data,int at,int count) {
+    if (closed) throw new IOException("WebSocket closed");
+    if (count<2 || data[at+count-2]!=13 || data[at+count-1]!=10) throw new IOException("IRC line requires CRLF");
+    for(int i=0;i<count-2;i++) if(data[at+i]==0 || data[at+i]==10 || data[at+i]==13) throw new IOException("Invalid IRC line");
+    Frame(messageType,data,at,count-2);
+   }
+   public override int Read(byte[] data,int at,int count) {
+    if (count==0) return 0;
+    while (offset>=pending.Length) {
+     if (closed) return 0;
+     using (MemoryStream message=new MemoryStream()) {
+      int messageOpcode=0;
+      while (true) {
+       byte[] header=new byte[2]; ReadExact(inner,header,2,clock,total);
+       bool fin=(header[0]&128)!=0; int opcode=header[0]&15; int size=header[1]&127;
+       if ((header[0]&112)!=0 || (header[1]&128)!=0 || size==127) throw new IOException("Invalid frame");
+       if (size==126) { byte[] extra=new byte[2]; ReadExact(inner,extra,2,clock,total); size=(extra[0]<<8)|extra[1]; if(size<126) throw new IOException("Invalid length"); }
+       if (opcode>=8 && (!fin || size>125)) throw new IOException("Invalid control frame");
+       if(size>8192 || (opcode<8 && message.Length+size>8192)) throw new IOException("Message limit");
+       byte[] payload=new byte[size]; ReadExact(inner,payload,size,clock,total);
+       if (opcode==8) { closed=true; try { Frame(8,payload,0,size); } catch {} if(message.Length>0) throw new IOException("Incomplete message"); return 0; }
+       if (opcode==9) { Frame(10,payload,0,size); continue; } if(opcode==10) continue;
+       if (opcode==0) { if(messageOpcode==0) throw new IOException("Unexpected continuation"); }
+       else if (opcode==1 || opcode==2) { if(messageOpcode!=0 || (!legacy && opcode!=messageType)) throw new IOException("Unexpected message type"); messageOpcode=opcode; }
+       else throw new IOException("Invalid opcode");
+       message.Write(payload,0,size);
+       if(fin) break;
+      }
+      byte[] bytes=message.ToArray(); int length=bytes.Length;
+      if(messageOpcode==1) utf8.GetCharCount(bytes,0,length);
+      if(legacy) while(length>0 && (bytes[length-1]==13 || bytes[length-1]==10)) length--;
+      for(int i=0;i<length;i++) if(bytes[i]==0 || bytes[i]==10 || bytes[i]==13) throw new IOException("Embedded line break");
+      if(length==0) continue;
+      pending=new byte[length+2]; Buffer.BlockCopy(bytes,0,pending,0,length); pending[length]=13; pending[length+1]=10; offset=0;
+     }
+    }
+    int amount=Math.Min(count,pending.Length-offset); Buffer.BlockCopy(pending,offset,data,at,amount); offset+=amount; return amount;
+   }
+   protected override void Dispose(bool disposing) { if(disposing) { if(!closed) { try { Frame(8,new byte[0],0,0); } catch {} } closed=true; inner.Dispose(); } base.Dispose(disposing); }
+  }
   static string Reason(string line) {
    string l = line.ToLowerInvariant();
    if (l.Contains("too many") || l.Contains("throttl") || l.Contains("flood")) return "CONNECTION_LIMIT";
@@ -356,9 +454,16 @@ namespace AnomalyIrcDiagnostics {
    if (l.Contains("password") || l.Contains("sasl") || l.Contains("authentication")) return "AUTH_REQUIRED";
    return "SERVER_REFUSED";
   }
+
   public static ConnectionResult Connect(string host, string address, int port, bool tls, bool irc, int totalMs) {
+   return ConnectTransport(host,address,port,tls,irc,totalMs,"tcp","/");
+  }
+  public static ConnectionResult ConnectTransport(string host, string address, int port, bool tls, bool irc, int totalMs, string transport, string path) {
    ConnectionResult r = new ConnectionResult(); Stopwatch all = Stopwatch.StartNew(), stage = Stopwatch.StartNew();
-   TcpClient tcp = null; Stream stream = null;
+   TcpClient tcp = null; Stream stream = null; bool ircStarted = false;
+   bool websocket = transport == "wss" || transport == "ws";
+   if (transport != "tcp" && !websocket || transport == "wss" && !tls || transport == "ws" && !IPAddress.IsLoopback(IPAddress.Parse(address))) { r.Code="CONFIG_INVALID_TRANSPORT"; return r; }
+   if (websocket && (String.IsNullOrEmpty(path) || !path.StartsWith("/") || path.StartsWith("//") || path.Length > 2048 || path.IndexOfAny(new char[] {'\r','\n',' ','\t','#','\\'}) >= 0)) { r.Code="CONFIG_INVALID_WSS_PATH"; return r; }
    try {
     IPAddress ip = IPAddress.Parse(address); tcp = new TcpClient(ip.AddressFamily); tcp.NoDelay = true;
     if (!Wait(tcp.ConnectAsync(ip,port),Left(all,totalMs,5000))) { r.Tcp = "error"; r.Code = "TCP_TIMEOUT"; return r; }
@@ -376,10 +481,15 @@ namespace AnomalyIrcDiagnostics {
      if (!ssl.IsAuthenticated || !ssl.IsEncrypted) { r.Tls = "error"; r.Code = "TLS_FAILED"; return r; }
      r.Tls = "ok"; r.TlsMs = stage.ElapsedMilliseconds; r.Protocol = ssl.SslProtocol.ToString();
     }
-    r.Code = tls ? "TLS_OK" : "TCP_OK";
+    if (websocket) {
+     r.Wss = "error";
+     stream = UpgradeWebSocket(stream,host,port,path,all,totalMs,r);
+     r.Wss = "ok";
+    }
+    r.Code = websocket ? "WSS_OK" : tls ? "TLS_OK" : "TCP_OK";
     if (!irc) return r;
     stage.Restart(); string nick = "Diag_" + Guid.NewGuid().ToString("N").Substring(0,8);
-    Send(stream,"NICK " + nick); Send(stream,"USER ircdiag 0 * :IRC connectivity diagnostic");
+    ircStarted = true; Send(stream,"NICK " + nick); Send(stream,"USER ircdiag 0 * :IRC connectivity diagnostic");
     byte[] buffer = new byte[2048]; StringBuilder pending = new StringBuilder(); int readTotal = 0;
     while (Left(all,totalMs,15000) > 0 && stage.ElapsedMilliseconds < 15000) {
      int timeout = Math.Min(Left(all,totalMs,15000),15000-(int)stage.ElapsedMilliseconds);
@@ -396,10 +506,13 @@ namespace AnomalyIrcDiagnostics {
       if (line.StartsWith("@")) { int space = line.IndexOf(' '); line = space < 0 ? "" : line.Substring(space+1); }
       if (line.StartsWith(":")) { int space = line.IndexOf(' '); line = space < 0 ? "" : line.Substring(space+1); }
       int split = line.IndexOf(' '); string command = split < 0 ? line : line.Substring(0,split);
+      if ((command.Equals("NOTICE",StringComparison.OrdinalIgnoreCase) || command.Equals("ERROR",StringComparison.OrdinalIgnoreCase) || command == "465") && IsRestriction(line)) {
+       r.Irc="error"; r.Code="IRC_REJECTED"; r.IrcReason=Reason(line); return r;
+      }
       if (command.Equals("PING",StringComparison.OrdinalIgnoreCase)) { string payload = split < 0 ? ":diagnostic" : line.Substring(split+1); if (payload.Length <= 400) { Send(stream,"PONG " + payload); r.PongSent = true; } }
       else if (command == "433") { if (!r.NickRetried) { r.NickRetried = true; Send(stream,"NICK Diag_" + Guid.NewGuid().ToString("N").Substring(0,8)); } else { r.Irc = "error"; r.Code = "IRC_NICK_REJECTED"; return r; } }
       else if (command == "001") { r.Irc = "ok"; r.Code = "IRC_OK"; r.IrcMs = stage.ElapsedMilliseconds; return r; }
-      else if (command.Equals("ERROR",StringComparison.OrdinalIgnoreCase) || command == "463" || command == "464" || command == "465") { r.Irc = "error"; r.Code = "IRC_REJECTED"; r.IrcReason = Reason(line); return r; }
+      else if (command.Equals("ERROR",StringComparison.OrdinalIgnoreCase) || command == "463" || command == "464" || command == "465") { r.Irc = "error"; r.Code = "IRC_REJECTED"; r.IrcReason = command == "465" ? "ACCESS_DENIED" : Reason(line); return r; }
      }
      if (value.Length > 8192) { r.Irc = "error"; r.Code = "IRC_REPLY_LIMIT"; return r; }
      pending.Clear(); pending.Append(value);
@@ -410,16 +523,17 @@ namespace AnomalyIrcDiagnostics {
     if (socket != null) r.SocketError = socket.SocketErrorCode.ToString();
     if (r.Tcp != "ok") { r.Tcp = "error"; r.Code = socket != null && socket.SocketErrorCode == SocketError.ConnectionRefused ? "TCP_REFUSED" : "TCP_FAILED"; }
     else if (tls && r.Tls != "ok") { r.Tls = "error"; r.Code = r.CertificateErrors.Length > 0 && r.CertificateErrors != "None" ? "TLS_CERTIFICATE" : "TLS_FAILED"; }
+    else if (websocket && r.Wss != "ok") { r.Wss="error"; r.Code="WSS_UPGRADE_FAILED"; }
     else { r.Irc = "error"; r.Code = "IRC_IO_ERROR"; }
    } finally {
-    if (stream != null) { try { if (irc) { Send(stream,"QUIT :Connectivity diagnostic completed"); r.QuitSent = true; } } catch (Exception) {} try { stream.Dispose(); } catch (Exception) {} }
+    if (stream != null) { try { if (ircStarted) { Send(stream,"QUIT :Connectivity diagnostic completed"); r.QuitSent = true; } } catch (Exception) {} try { stream.Dispose(); } catch (Exception) {} }
     if (tcp != null) tcp.Close();
    }
    return r;
   }
  }
 }
-'@ -ErrorAction Stop
+'@ -IgnoreWarnings -WarningAction SilentlyContinue -ErrorAction Stop
 }
 
 function Read-ProfileFile([string]$Path) {
@@ -457,7 +571,7 @@ function Convert-ServerName([string]$Value) {
 function Convert-ProfileSections([hashtable]$Sections,[bool]$Saved) {
     $generalName = if ($Saved) { 'general' } else { 'general_default' }
     $general = $Sections[$generalName]; if ($null -eq $general) { $general = @{} }
-    $active = [string]$general['active_profile']; if (-not $active) { $active = 'primary' }
+    $active = [string]$general['active_profile']; if (-not $active) { $active = 'main-1' }
     $profiles = @(); $issues = @()
     foreach ($name in @($Sections.Keys | Sort-Object)) {
         $pattern = if ($Saved) { '^profile_(.+)$' } else { '^profile_(.+)_default$' }
@@ -468,7 +582,14 @@ function Convert-ProfileSections([hashtable]$Sections,[bool]$Saved) {
             $port = 0; if (-not [int]::TryParse([string]$values['port'],[ref]$port) -or $port -lt 1 -or $port -gt 65535) { throw 'CONFIG_INVALID_PORT' }
             $flag = ([string]$values['tls']).ToLowerInvariant()
             if ($flag -notin @('true','false','yes','no','1','0','on','off')) { throw 'CONFIG_INVALID_TLS' }
-            $profiles += [pscustomobject]@{Name=$id;Host=$server;Port=$port;Tls=($flag -in @('true','yes','1','on'));Active=($id -eq $active);Valid=$true}
+
+            $transport=([string]$values['transport']).Trim().ToLowerInvariant(); if (-not $transport) { $transport='tcp' }
+            if ($transport -notin @('tcp','wss')) { throw 'CONFIG_INVALID_TRANSPORT' }
+            $tls=($flag -in @('true','yes','1','on'))
+            if ($transport -eq 'wss' -and -not $tls) { throw 'CONFIG_WSS_REQUIRES_TLS' }
+            $path=([string]$values['websocket_path']).Trim(); if (-not $path) { $path='/' }
+            if (-not $path.StartsWith('/') -or $path.StartsWith('//') -or $path.Length -gt 2048 -or $path -match '[\s\\#\x00-\x1F\x7F]' -or $path -match '%(0[0-9a-f]|1[0-9a-f]|7f)') { throw 'CONFIG_INVALID_WSS_PATH' }
+            $profiles += [pscustomobject]@{Name=$id;Host=$server;Port=$port;Tls=$tls;Transport=$transport;WebSocketPath=$path;Active=($id -eq $active);Valid=$true}
         } catch { $issues += [pscustomobject]@{Profile=$id;Code=([string]$_.Exception.Message)} }
     }
     return [pscustomobject]@{Profiles=@($profiles | Sort-Object @{Expression={-not $_.Active}},Name);Issues=$issues;Language=[string]$general['ui_language'];Active=$active}
@@ -491,8 +612,9 @@ function Resolve-AppDataRoot([string]$Root) {
 function Get-DiagnosticContext([string]$SelectedGame = '',[string]$SelectedAddon = '',[switch]$NetworkOnly) {
     if ($NetworkOnly) {
         return [pscustomobject]@{GameRoot='';AddonRoot='';DataRoot='';Source='fallback';SourcePath='';Profiles=@(
-            [pscustomobject]@{Name='primary';Host='nexus.hybridirc.com';Port=6697;Tls=$true;Active=$true;Valid=$true},
-            [pscustomobject]@{Name='backup';Host='irc.hybridirc.com';Port=6697;Tls=$true;Active=$false;Valid=$true});Issues=@();BridgePaths=@();LogPath='';WebUrl='https://webchat.hybridirc.com/';UiLanguage='';KnownInstall=$false;NetworkOnly=$true}
+            [pscustomobject]@{Name='main-1';Host='nexus.hybridirc.com';Port=6697;Tls=$true;Transport='tcp';WebSocketPath='/';Active=$true;Valid=$true},
+            [pscustomobject]@{Name='main-2';Host='irc.hybridirc.com';Port=6697;Tls=$true;Transport='tcp';WebSocketPath='/';Active=$false;Valid=$true},
+            [pscustomobject]@{Name='main-3-wss';Host='irc.hybridirc.com';Port=7002;Tls=$true;Transport='wss';WebSocketPath='/';Active=$false;Valid=$true});Issues=@();BridgePaths=@();LogPath='';WebUrl='https://webchat.hybridirc.com/';UiLanguage='';KnownInstall=$false;NetworkOnly=$true}
     }
     $game = ''; $addon = ''; $candidates = [Collections.Generic.List[string]]::new()
     foreach ($root in @($SelectedAddon,$SelectedGame)) { if ($root -and (Test-Path -LiteralPath $root -PathType Container)) { $candidates.Add([IO.Path]::GetFullPath($root)) } }
@@ -531,8 +653,9 @@ function Get-DiagnosticContext([string]$SelectedGame = '',[string]$SelectedAddon
         } catch { $context.Issues += [pscustomobject]@{Profile='';Code='CONFIG_READ_FAILED'} }
     } else {
         $context.Profiles=@(
-            [pscustomobject]@{Name='primary';Host='nexus.hybridirc.com';Port=6697;Tls=$true;Active=$true;Valid=$true},
-            [pscustomobject]@{Name='backup';Host='irc.hybridirc.com';Port=6697;Tls=$true;Active=$false;Valid=$true})
+            [pscustomobject]@{Name='main-1';Host='nexus.hybridirc.com';Port=6697;Tls=$true;Transport='tcp';WebSocketPath='/';Active=$true;Valid=$true},
+            [pscustomobject]@{Name='main-2';Host='irc.hybridirc.com';Port=6697;Tls=$true;Transport='tcp';WebSocketPath='/';Active=$false;Valid=$true},
+            [pscustomobject]@{Name='main-3-wss';Host='irc.hybridirc.com';Port=7002;Tls=$true;Transport='wss';WebSocketPath='/';Active=$false;Valid=$true})
     }
     foreach ($root in @($addon,$game)) {
         if ($root) { $path=Join-Path $root 'bin\pf_irc_bridge.exe'; if (Test-Path -LiteralPath $path -PathType Leaf) { $context.BridgePaths += [IO.Path]::GetFullPath($path) } }
@@ -553,6 +676,9 @@ function Get-ProbeProfiles([object]$Context) {
     foreach ($target in @(@{Name='sirius';Host='sirius.hybridirc.com'},@{Name='ipv4';Host='ipv4.hybridirc.com'},@{Name='ipv6';Host='ipv6.hybridirc.com'})) {
         if (@($profiles | Where-Object { $_.Host -eq $target.Host }).Count) { continue }
         $profiles+=@([pscustomobject]@{Name=('candidate_'+$target.Name);Host=$target.Host;Port=6697;Tls=$true;Active=$false;Valid=$true;ProbeOnly=$true;EditProfileName=$edit})
+    }
+    if (-not @($profiles | Where-Object { (Get-ProfileTransport $_) -eq 'wss' }).Count) {
+        $profiles+=@([pscustomobject]@{Name='candidate_wss';Host='irc.hybridirc.com';Port=7002;Tls=$true;Transport='wss';WebSocketPath='/';Active=$false;Valid=$true;ProbeOnly=$true;EditProfileName=$edit})
     }
     return $profiles
 }
@@ -798,13 +924,14 @@ function Add-TestRecord([object]$Run,[string]$Kind,[string]$Profile,[string]$Ser
     if ($script:DetailedOutput) { Write-Check $Status $label ($message+' ['+$Code+']') }
 }
 function Add-TransportRecords([object]$Run,[object]$Profile,[string]$Address,[string]$Family,[object]$Probe,[string]$Prefix = '') {
-    foreach ($kind in @('tcp','tls','irc')) {
+    foreach ($kind in @('tcp','tls','wss','irc')) {
+        if ($kind -eq 'wss' -and (Get-ProfileTransport $Profile) -ne 'wss') { continue }
         if ($kind -eq 'tls' -and -not $Profile.Tls) { continue }
         $status=[string]$Probe.($kind.Substring(0,1).ToUpperInvariant()+$kind.Substring(1))
         $code=[string]$Probe.Code
         if ($status -eq 'ok') { $code=$kind.ToUpperInvariant()+'_OK' }
-        if ($status -eq 'skip') { $code='NOT_CHECKED' }
-        $details=[pscustomobject]@{Suggested=($Prefix -eq 'suggested');SocketError=$Probe.SocketError;CertificateErrors=$Probe.CertificateErrors;ChainStatus=$Probe.ChainStatus;Protocol=$Probe.Protocol;IrcReason=$Probe.IrcReason;QuitSent=$Probe.QuitSent;PongSent=$Probe.PongSent}
+        if ($status -eq 'skip' -and $Probe.Code -notmatch '^(PROBE_|DUPLICATE_|TIME_BUDGET)') { $code='NOT_CHECKED' }
+        $details=[pscustomobject]@{Suggested=($Prefix -eq 'suggested');SocketError=$Probe.SocketError;CertificateErrors=$Probe.CertificateErrors;ChainStatus=$Probe.ChainStatus;Protocol=$Probe.Protocol;Subprotocol=$Probe.Subprotocol;UpgradeStatus=$Probe.UpgradeStatus;IrcReason=$Probe.IrcReason;QuitSent=$Probe.QuitSent;PongSent=$Probe.PongSent}
         Add-TestRecord $Run $kind $Profile.Name $Profile.Host $Profile.Port $Family $Address $status $code $details
     }
 }
@@ -814,79 +941,145 @@ function Get-ReportDirectory([string]$Selected = '') {
     [void][IO.Directory]::CreateDirectory($path)
     return $path
 }
-function Find-PortSurveyResult([object]$Run,[object]$Profile,[string]$Address,[int]$Port) {
-    if (-not $Run.PSObject.Properties['PortScan']) { return $null }
-    return @($Run.PortScan | Where-Object { $_.Profile.Name -eq $Profile.Name -and $_.Profile.Host -eq $Profile.Host -and $_.Address -eq $Address -and $_.Port -eq $Port } | Select-Object -First 1).Probe
+function Get-ProfileTransport([object]$Profile) {
+    if ($Profile.PSObject.Properties['Transport'] -and $Profile.Transport) { return [string]$Profile.Transport }
+    return 'tcp'
 }
-function Invoke-PortSurvey([object]$Run,[int[]]$HybridPorts = @()) {
-    if (-not $HybridPorts.Count) { $HybridPorts=@(6697)+@(Get-HybridPlainPorts) }
-    $plan=[Collections.Generic.List[object]]::new()
-    $allPorts=@(@($Run.Profiles | ForEach-Object { $_.Port })+$HybridPorts | Select-Object -Unique)
-    foreach ($port in $allPorts) {
-        foreach ($profile in $Run.Profiles) {
-            if ($port -ne $profile.Port -and ($profile.Host -notmatch '(^|\.)hybridirc\.com$' -or $port -notin $HybridPorts)) { continue }
-            foreach ($family in @('IPv4','IPv6')) {
-                $addresses=@($profile.Addresses | Where-Object { ($_ -match ':') -eq ($family -eq 'IPv6') } | Select-Object -First 1)
-                if ($addresses.Count) { $plan.Add([pscustomobject]@{Profile=$profile;Address=$addresses[0];Family=$family;Port=$port;Probe=$null}) }
+function Get-ProfileWsPath([object]$Profile) {
+    if ($Profile.PSObject.Properties['WebSocketPath'] -and $Profile.WebSocketPath) { return [string]$Profile.WebSocketPath }
+    return '/'
+}
+function Get-ProbeUtcNow { return [DateTime]::UtcNow }
+function Convert-ProbeUtc([object]$Value) {
+    if ($Value -is [DateTime]) { return $Value.ToUniversalTime() }
+    return [DateTime]::Parse([string]$Value,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()
+}
+function Wait-ProbeDelay([int]$Milliseconds) { Start-Sleep -Milliseconds $Milliseconds }
+function Save-ProbeState([object]$Run) {
+    $safety=$Run.Safety
+    try {
+        $state=@{Version=1;LastAttemptUtc=$safety.LastAttemptUtc;NextRunUtc=$safety.NextRunUtc;BanUntilUtc=$safety.BanUntilUtc;Attempts=@($safety.Attempts)}
+        # The separate exclusive lock stays open throughout the run. Replace atomically.
+        $temp=$safety.StatePath+'.'+[Guid]::NewGuid().ToString('N')+'.tmp'
+        [IO.File]::WriteAllText($temp,($state | ConvertTo-Json -Depth 4),[Text.UTF8Encoding]::new($false))
+        if ([IO.File]::Exists($safety.StatePath)) { [IO.File]::Replace($temp,$safety.StatePath,[NullString]::Value) }
+        else { [IO.File]::Move($temp,$safety.StatePath) }
+        return $true
+    } catch { $safety.StopReason='PROBE_STATE_UNAVAILABLE'; return $false }
+}
+function Start-ProbeSession([object]$Run) {
+    $safety=[pscustomobject]@{ConnectionCount=0;StopReason='';BlockedUntil='';LastAttemptUtc='';NextRunUtc='';BanUntilUtc='';Attempts=@();Failures=0;Seen=@{};Lock=$null;StatePath=''}
+    $Run.Safety=$safety
+    try {
+        $directory=if ($script:ProbeStateDirectory) { $script:ProbeStateDirectory } else { Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'AnomalyMultichannelIRC\diagnostics' }
+        [void][IO.Directory]::CreateDirectory($directory)
+        $safety.StatePath=Join-Path $directory 'probe-state.json'
+        $safety.Lock=[IO.File]::Open((Join-Path $directory 'probe-session.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+        if ([IO.File]::Exists($safety.StatePath)) {
+            $file=[IO.FileInfo]::new($safety.StatePath); if ($file.Length -gt 32768) { throw 'Invalid state size' }
+            $state=[IO.File]::ReadAllText($safety.StatePath) | ConvertFrom-Json
+            if ($state.Version -ne 1) { throw 'Invalid state version' }
+            foreach ($field in @('LastAttemptUtc','NextRunUtc','BanUntilUtc')) {
+                if ($state.$field) { $safety.$field=(Convert-ProbeUtc $state.$field).ToString('o') }
             }
+            $safety.Attempts=@($state.Attempts | ForEach-Object { (Convert-ProbeUtc $_).ToString('o') })
         }
-    }
-    $Run.PortScan=@($plan.ToArray())
-    if (-not $plan.Count) { return }
-    Write-Ui (T 'portSurvey') -ForegroundColor DarkGray
-    $budget=Get-TimeBudget 45000
-    $results=[AnomalyIrcDiagnostics.NetworkProbe]::ScanPorts([string[]]@($plan | ForEach-Object { $_.Address }),[int[]]@($plan | ForEach-Object { $_.Port }),2000,$budget)
-    for ($index=0; $index -lt $plan.Count; $index++) {
-        $item=$plan[$index]; $item.Probe=$results[$index]
-        Add-TestRecord $Run 'port' $item.Profile.Name $item.Profile.Host $item.Port $item.Family $item.Address $item.Probe.Tcp $item.Probe.Code
-    }
+        $now=Get-ProbeUtcNow
+        if ($safety.BanUntilUtc -and (Convert-ProbeUtc $safety.BanUntilUtc) -gt $now) { $safety.StopReason='PROBE_SERVER_COOLDOWN'; $safety.BlockedUntil=$safety.BanUntilUtc; return $false }
+        if ($safety.NextRunUtc -and (Convert-ProbeUtc $safety.NextRunUtc) -gt $now) { $safety.StopReason='PROBE_REPEAT_COOLDOWN'; $safety.BlockedUntil=$safety.NextRunUtc; return $false }
+        $safety.Attempts=@($safety.Attempts | Where-Object { (Convert-ProbeUtc $_) -gt $now.AddMinutes(-10) })
+        if ($safety.Attempts.Count -ge 12) { $safety.StopReason='PROBE_ATTEMPT_LIMIT'; $safety.BlockedUntil=(Convert-ProbeUtc $safety.Attempts[0]).AddMinutes(10).ToString('o'); return $false }
+        $safety.NextRunUtc=$now.AddSeconds(60).ToString('o')
+        return (Save-ProbeState $Run)
+    } catch { $safety.StopReason='PROBE_STATE_UNAVAILABLE'; return $false }
 }
-function Test-PlainAlternatives([object]$Run,[object]$Profile,[string]$Address,[int[]]$Ports = @()) {
-    if (-not $Ports.Count) { $Ports=@(Get-HybridPlainPorts) }
-    if (-not $Profile.PSObject.Properties['GuestAlternative']) {
-        $Profile | Add-Member -NotePropertyName GuestAlternative -NotePropertyValue $null
+function Stop-ProbeSession([object]$Run) {
+    if ($Run.Safety -and $Run.Safety.Lock) { $Run.Safety.Lock.Dispose(); $Run.Safety.Lock=$null }
+}
+function Wait-ProbeSlot([object]$Run,[string]$Key) {
+    if (-not $Run.PSObject.Properties['Safety'] -or $null -eq $Run.Safety -or -not $Run.Safety.Lock) { return $false }
+    $safety=$Run.Safety
+    if ($safety.StopReason) { return $false }
+    if ($safety.Seen.ContainsKey($Key)) { return $false }
+    $now=Get-ProbeUtcNow
+    $safety.Attempts=@($safety.Attempts | Where-Object { (Convert-ProbeUtc $_) -gt $now.AddMinutes(-10) })
+    if ($safety.ConnectionCount -ge 12 -or $safety.Attempts.Count -ge 12) {
+        $safety.StopReason='PROBE_ATTEMPT_LIMIT'; $safety.BlockedUntil=(Convert-ProbeUtc $safety.Attempts[0]).AddMinutes(10).ToString('o'); return $false
     }
+    $seconds=if ($safety.Failures -ge 2) {20} elseif ($safety.Failures -eq 1) {10} else {5}
+    $delay=0
+    if ($safety.LastAttemptUtc) { $delay=[Math]::Max(0,(Convert-ProbeUtc $safety.LastAttemptUtc).AddSeconds($seconds).Subtract($now).TotalMilliseconds) }
+    if ((Get-TimeBudget 23000) -le $delay) { $safety.StopReason='PROBE_TIME_BUDGET'; $safety.BlockedUntil=$safety.NextRunUtc; return $false }
+    if ($delay -gt 0) { Write-Ui ((T 'waitingProbe') -f [Math]::Ceiling($delay/1000)) -ForegroundColor DarkGray; Wait-ProbeDelay ([int][Math]::Ceiling($delay)) }
+    $now=Get-ProbeUtcNow
+    $safety.LastAttemptUtc=$now.ToString('o'); $safety.NextRunUtc=$now.AddSeconds(60).ToString('o')
+    $safety.Attempts+=@($now.ToString('o')); $safety.ConnectionCount++
+    $safety.Seen[$Key]=$true
+    return (Save-ProbeState $Run)
+}
+function Invoke-SafeProbe([object]$Run,[object]$Profile,[string]$Address) {
+    $transport=Get-ProfileTransport $Profile; $path=Get-ProfileWsPath $Profile
+    # One IP/port/transport attempt across aliases; never claim a skipped hostname was tested.
+    $key=$Address+'|'+$Profile.Port+'|'+$transport+'|'+$Profile.Tls+'|'+$(if ($transport -eq 'wss') {$path} else {''})
+    $skip=[AnomalyIrcDiagnostics.ConnectionResult]::new()
+    if (-not (Wait-ProbeSlot $Run $key)) {
+        $skip.Code=if ($Run.PSObject.Properties['Safety'] -and $Run.Safety.StopReason) {$Run.Safety.StopReason} else {'DUPLICATE_ENDPOINT'}
+        return $skip
+    }
+    $probe=[AnomalyIrcDiagnostics.NetworkProbe]::ConnectTransport($Profile.Host,$Address,$Profile.Port,$Profile.Tls,$true,(Get-TimeBudget 23000),$transport,$path)
+    $safety=$Run.Safety
+    if ($probe.IrcReason -in @('CONNECTION_LIMIT','ACCESS_DENIED')) {
+        $safety.BanUntilUtc=(Get-ProbeUtcNow).AddMinutes(10).ToString('o'); $safety.BlockedUntil=$safety.BanUntilUtc; $safety.StopReason='PROBE_SERVER_COOLDOWN'
+        [void](Save-ProbeState $Run)
+    } elseif ($probe.Irc -eq 'ok') { $safety.Failures=0 } else { $safety.Failures++ }
+    return $probe
+}
+function Get-SafetyMessage([object]$Run) {
+    $safety=$Run.Safety
+    if ($safety.StopReason -eq 'PROBE_STATE_UNAVAILABLE') { return (T 'safetyState') }
+    $until=if ($safety.BlockedUntil) { ([DateTime]$safety.BlockedUntil).ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss zzz') } else {'—'}
+    if ($safety.StopReason -eq 'PROBE_SERVER_COOLDOWN') { return ((T 'safetyBan') -f $until) }
+    $reason=switch ($safety.StopReason) {
+        'PROBE_REPEAT_COOLDOWN' {T 'reasonRepeat'}
+        'PROBE_ATTEMPT_LIMIT' {T 'reasonLimit'}
+        'PROBE_TIME_BUDGET' {T 'reasonBudget'}
+        default {$safety.StopReason}
+    }
+    return ((T 'safetyWait') -f $until,$reason)
+}
+
+function Test-PlainAlternatives([object]$Run,[object]$Profile,[string]$Address,[int[]]$Ports = @(6667,7000)) {
+    if ($null -ne (Get-TestedAlternative $Run)) { return }
+    if (-not $Profile.PSObject.Properties['GuestAlternative']) { $Profile | Add-Member -NotePropertyName GuestAlternative -NotePropertyValue $null }
     foreach ($port in $Ports) {
-        if ($port -eq $Profile.Port -and -not $Profile.Tls) { continue }
-        $known=Find-PortSurveyResult $Run $Profile $Address $port
-        if ($null -ne $known -and $known.Tcp -ne 'ok') { continue }
-        $guest=(-not $Profile.Success -and -not ($null -ne $Profile.Suggested -and $Profile.Suggested.Success) -and
-            -not ($null -ne $Profile.GuestAlternative -and $Profile.GuestAlternative.Success))
-        $budget=Get-TimeBudget $(if ($guest) {20000} else {3000})
-        if ($budget -le 0) {
-            Add-TestRecord $Run 'alternate' $Profile.Name $Profile.Host $port '' $Address 'skip' 'TIME_BUDGET'
-            continue
-        }
-        $probe=[AnomalyIrcDiagnostics.NetworkProbe]::Connect($Profile.Host,$Address,$port,$false,$guest,$budget)
-        $tcpCode=if ($probe.Tcp -eq 'ok') {'TCP_OK'} else {$probe.Code}
-        Add-TestRecord $Run 'alternate' $Profile.Name $Profile.Host $port '' $Address $probe.Tcp $tcpCode
-        if ($guest) {
-            $code=if ($probe.Irc -eq 'ok') {'IRC_OK'} elseif ($probe.Irc -eq 'skip') {'NOT_CHECKED'} else {$probe.Code}
-            $details=[pscustomobject]@{SocketError=$probe.SocketError;IrcReason=$probe.IrcReason;QuitSent=$probe.QuitSent;PongSent=$probe.PongSent}
-            Add-TestRecord $Run 'alternate_irc' $Profile.Name $Profile.Host $port '' $Address $probe.Irc $code $details
-            if ($probe.Irc -eq 'ok') {
-                $Profile.GuestAlternative=[pscustomobject]@{Name=$Profile.Name;Host=$Profile.Host;Port=$port;Tls=$false;Active=$Profile.Active;Success=$true;EditProfileName=(Get-AdviceProfileName $Profile)}
-            }
-        }
+        $plain=[pscustomobject]@{Name=$Profile.Name;Host=$Profile.Host;Port=$port;Tls=$false;Transport='tcp';WebSocketPath='/';Active=$Profile.Active;Success=$false;EditProfileName=(Get-AdviceProfileName $Profile)}
+        $probe=Invoke-SafeProbe $Run $plain $Address
+        Add-TestRecord $Run 'alternate' $Profile.Name $Profile.Host $port '' $Address $probe.Tcp $(if ($probe.Tcp -eq 'ok') {'TCP_OK'} else {$probe.Code})
+        $details=[pscustomobject]@{IrcReason=$probe.IrcReason;QuitSent=$probe.QuitSent;PongSent=$probe.PongSent}
+        Add-TestRecord $Run 'alternate_irc' $Profile.Name $Profile.Host $port '' $Address $probe.Irc $probe.Code $details
+        if ($probe.Irc -eq 'ok') { $plain.Success=$true; $Profile.GuestAlternative=$plain; break }
+        if ($Run.Safety.StopReason) { break }
     }
 }
+
 function Invoke-DiagnosticRun([object]$Context,[string]$ReportRoot) {
     Initialize-NetworkProbe
-    $script:Deadline=[DateTime]::UtcNow.AddSeconds(120)
+    $script:Deadline=[DateTime]::UtcNow.AddSeconds(240)
     $clock=[Diagnostics.Stopwatch]::StartNew()
-    $run=[pscustomobject]@{Version=$script:Version;Time=[DateTimeOffset]::Now.ToString('o');Admin=(Test-Administrator);Context=$Context;Tests=[Collections.Generic.List[object]]::new();Profiles=[Collections.Generic.List[object]]::new();PortScan=@();Local=$null;Logs=@(Read-SafeLogSummary $Context.LogPath);Elapsed=0;ReportPath='';Recommendations=@();Comparison=@();Failure=''}
-    $script:PartialRun=$run
-    $worker=$null
+    $run=[pscustomobject]@{Version=$script:Version;Time=[DateTimeOffset]::Now.ToString('o');Admin=(Test-Administrator);Context=$Context;Tests=[Collections.Generic.List[object]]::new();Profiles=[Collections.Generic.List[object]]::new();PortScan=@();Local=$null;Logs=@(Read-SafeLogSummary $Context.LogPath);Elapsed=0;ReportPath='';Recommendations=@();Comparison=@();Failure='';Safety=$null}
+    $script:PartialRun=$run; $worker=$null
     Reset-ConsoleScreen
     Write-Ui ((T 'title')+' '+$script:Version) -ForegroundColor Cyan
     Write-Ui (T 'checking'); Write-Ui (T 'starting') -ForegroundColor DarkGray
     $remoteAddresses=@()
     try {
+        $allowed=Start-ProbeSession $run
         foreach ($profile in @(Get-ProbeProfiles $Context)) {
-            $outcome=[pscustomobject]@{Name=$profile.Name;Host=$profile.Host;Port=$profile.Port;Tls=$profile.Tls;Active=$profile.Active;Addresses=@();Success=$false;Suggested=$null;GuestAlternative=$null;ProbeOnly=([bool]$profile.ProbeOnly);EditProfileName=(Get-AdviceProfileName $profile);FamilyUnavailable=$false}
+            $outcome=[pscustomobject]@{Name=$profile.Name;Host=$profile.Host;Port=$profile.Port;Tls=$profile.Tls;Transport=(Get-ProfileTransport $profile);WebSocketPath=(Get-ProfileWsPath $profile);Active=$profile.Active;Addresses=@();Success=$false;Suggested=$null;GuestAlternative=$null;ProbeOnly=([bool]$profile.ProbeOnly);EditProfileName=(Get-AdviceProfileName $profile);FamilyUnavailable=$false}
             $run.Profiles.Add($outcome)
+            if (-not $allowed) { continue }
             $budget=Get-TimeBudget 4000
-            if ($budget -le 0) { Add-TestRecord $run 'dns' $profile.Name $profile.Host 0 '' '' 'skip' 'TIME_BUDGET'; continue }
+            if ($budget -le 0) { continue }
             $dns=[AnomalyIrcDiagnostics.NetworkProbe]::Resolve($profile.Host,$budget)
             $outcome.Addresses=@(Select-ProbeAddresses $profile.Host @($dns.Addresses)); $remoteAddresses+=@($outcome.Addresses)
             $code=$dns.Code; $status=if ($code -eq 'DNS_OK') {'ok'} else {'error'}
@@ -896,52 +1089,62 @@ function Invoke-DiagnosticRun([object]$Context,[string]$ReportRoot) {
         try { $worker=Start-LocalWorker $Context @($run.Profiles.ToArray()) @($remoteAddresses | Select-Object -Unique) $ReportRoot } catch {
             $run.Local=[pscustomobject]@{Status='partial';Programs=@();Services=@();Drivers=@();Adapters=@();Antivirus=@();Proxy=$false;FirewallRules=@();FirewallProfiles=@();FirewallComplete=$false;Os='';Notes=@('LOCAL_WORKER_START_FAILED')}
         }
-        Invoke-PortSurvey $run
-        $profileNumber=0
-        foreach ($profile in $run.Profiles) {
-            $profileNumber++
-            Write-Ui (((T 'checkingProfile') -f $profileNumber,$run.Profiles.Count,$profile.Host)) -ForegroundColor DarkGray
-            if (-not $profile.Addresses.Count) { continue }
-            $v4=@($profile.Addresses | Where-Object { $_ -notmatch ':' }); $v6=@($profile.Addresses | Where-Object { $_ -match ':' })
-            $first=$profile.Addresses[0]; if ($v4.Count) { $first=$v4[0] }
-            $budget=Get-TimeBudget 1000
-            if ($budget -gt 0) { $ping=[AnomalyIrcDiagnostics.NetworkProbe]::PingAddress($first,$budget); Add-TestRecord $run 'ping' $profile.Name $profile.Host 0 '' $first $(if ($ping) {'ok'} else {'info'}) $(if ($ping) {'ICMP_REPLY'} else {'ICMP_NO_REPLY'}) }
-            foreach ($family in @(@{Name='IPv4';Addresses=$v4},@{Name='IPv6';Addresses=$v6})) {
-                if (-not $family.Addresses.Count) { continue }
-                $budget=Get-TimeBudget 23000
-                if ($budget -le 0) { Add-TestRecord $run 'tcp' $profile.Name $profile.Host $profile.Port $family.Name '' 'skip' 'TIME_BUDGET'; continue }
-                $address=$family.Addresses[0]
-                $known=Find-PortSurveyResult $run $profile $address $profile.Port
-                if ($null -ne $known -and $known.Tcp -ne 'ok') { $probe=$known }
-                else { $probe=[AnomalyIrcDiagnostics.NetworkProbe]::Connect($profile.Host,$address,$profile.Port,$profile.Tls,(-not $profile.Success),$budget) }
-                Add-TransportRecords $run $profile $address $family.Name $probe
-                if ($probe.Irc -eq 'ok') { $profile.Success=$true }
+        if ($allowed) {
+            $profileNumber=0
+            $ordered=@($run.Profiles | Where-Object { -not $_.ProbeOnly -or $_.Transport -eq 'wss' })
+            $optional=@($run.Profiles | Where-Object { $_.ProbeOnly -and $_.Transport -ne 'wss' })
+            foreach ($profile in $ordered) {
+                $profileNumber++
+                Write-Ui (((T 'checkingProfile') -f $profileNumber,$run.Profiles.Count,$profile.Host)) -ForegroundColor DarkGray
+                if ($run.Safety.StopReason) { break }
+                if ($profile.ProbeOnly -and $null -ne (Get-TestedAlternative $run)) {
+                    Add-TestRecord $run 'tcp' $profile.Name $profile.Host $profile.Port '' '' 'skip' 'WORKING_ROUTE_FOUND'; continue
+                }
+                foreach ($family in @('IPv4','IPv6')) {
+                    $addresses=@($profile.Addresses | Where-Object { ($_ -match ':') -eq ($family -eq 'IPv6') } | Select-Object -First 1)
+                    if (-not $addresses.Count) { continue }
+                    $probe=Invoke-SafeProbe $run $profile $addresses[0]
+                    Add-TransportRecords $run $profile $addresses[0] $family $probe
+                    if ($probe.Irc -eq 'ok') { $profile.Success=$true; break }
+                    if ($probe.Code -eq 'DUPLICATE_ENDPOINT') { break }
+                    if ($run.Safety.StopReason) { break }
+                }
             }
-            if ($profile.Host -match '(^|\.)hybridirc\.com$') {
-                if (($profile.Port -ne 6697 -or -not $profile.Tls) -and (-not $profile.Success -or 'sasl_tls_required' -in @((Get-CurrentLogIssues $run.Logs).Code)) -and (Get-TimeBudget 23000) -gt 0) {
-                    $corrected=[pscustomobject]@{Name=$profile.Name;Host=$profile.Host;Port=6697;Tls=$true;Active=$profile.Active;Success=$false;EditProfileName=(Get-AdviceProfileName $profile)}
-                    $probe=[AnomalyIrcDiagnostics.NetworkProbe]::Connect($profile.Host,$first,6697,$true,$true,(Get-TimeBudget 23000))
-                    Add-TransportRecords $run $corrected $first 'TLS-candidate' $probe 'suggested'
-                    $corrected.Success=($probe.Irc -eq 'ok'); $profile.Suggested=$corrected
+            # Compare two documented plaintext ports only after all secure routes fail.
+            if (-not $run.Safety.StopReason -and $null -eq (Get-TestedAlternative $run)) {
+                foreach ($profile in $run.Profiles) {
+                    if ($profile.Host -notmatch '(^|\.)hybridirc\.com$' -or -not $profile.Addresses.Count -or $profile.ProbeOnly) { continue }
+                    Test-PlainAlternatives $run $profile $profile.Addresses[0]
+                    if ($run.Safety.StopReason -or $null -ne (Get-TestedAlternative $run)) { break }
+                }
+            }
+            foreach ($profile in $optional) {
+                if ($run.Safety.StopReason) { break }
+                if ($null -ne (Get-TestedAlternative $run)) {
+                    Add-TestRecord $run 'tcp' $profile.Name $profile.Host $profile.Port '' '' 'skip' 'WORKING_ROUTE_FOUND'; continue
+                }
+                foreach ($family in @('IPv4','IPv6')) {
+                    $addresses=@($profile.Addresses | Where-Object { ($_ -match ':') -eq ($family -eq 'IPv6') } | Select-Object -First 1)
+                    if (-not $addresses.Count) { continue }
+                    $probe=Invoke-SafeProbe $run $profile $addresses[0]
+                    Add-TransportRecords $run $profile $addresses[0] $family $probe
+                    if ($probe.Irc -eq 'ok') { $profile.Success=$true; break }
+                    if ($probe.Code -eq 'DUPLICATE_ENDPOINT' -or $run.Safety.StopReason) { break }
+                }
+            }
+            $web=Get-WebTarget $Context
+            if ($web -and -not $run.Safety.StopReason -and (Wait-ProbeSlot $run ('https|'+$web))) {
+                $budget=Get-TimeBudget 4000
+                if ($budget -gt 0) {
+                    $code=[AnomalyIrcDiagnostics.NetworkProbe]::CheckWeb($web,$budget)
+                    $status=if ($code -match '^HTTP_[123]\d\d$') {'ok'} else {'warn'}
+                    Add-TestRecord $run 'web' '' ([Uri]$web).Host 443 '' '' $status $code
                 }
             }
         }
-        foreach ($port in @(Get-HybridPlainPorts)) {
-            foreach ($profile in $run.Profiles) {
-                if ($profile.Host -notmatch '(^|\.)hybridirc\.com$' -or -not $profile.Addresses.Count) { continue }
-                $first=@($profile.Addresses | Where-Object { $_ -notmatch ':' } | Select-Object -First 1)
-                if (-not $first.Count) { $first=@($profile.Addresses | Select-Object -First 1) }
-                Test-PlainAlternatives $run $profile $first[0] @($port)
-            }
-        }
-        $web=Get-WebTarget $Context; $budget=Get-TimeBudget 4000
-        if ($web -and $budget -gt 0) {
-            $code=[AnomalyIrcDiagnostics.NetworkProbe]::CheckWeb($web,$budget)
-            $status=if ($code -match '^HTTP_[123]\d\d$') {'ok'} elseif ($code -match '^HTTP_') {'warn'} else {'warn'}
-            Add-TestRecord $run 'web' '' ([Uri]$web).Host 443 '' '' $status $code
-        }
     } finally {
         if ($null -ne $worker) { $run.Local=Finish-LocalWorker $worker }
+        Stop-ProbeSession $run
         $script:Deadline=$null
     }
     $run.Logs=@(Read-SafeLogSummary $Context.LogPath)
@@ -999,11 +1202,13 @@ function Get-RunVerdict([object]$Run) {
         if (@($issues | Where-Object { $_.Event -in @('helper_fatal','singleton_refused','connection_error','connection_blocked') -and $_.Code -notmatch '^(sasl_|channel_)' }).Count) { $reasons.Add((T 'bridgeLogError')) }
     }
     if ($Run.PSObject.Properties['Failure'] -and $Run.Failure) { $reasons.Add((T 'checkIncomplete')) }
+    if ($Run.PSObject.Properties['Safety'] -and $Run.Safety.StopReason) { $reasons.Insert(0,(Get-SafetyMessage $Run)) }
     $problem=$reasons.Count -gt 0
     return [pscustomobject]@{Status=$(if ($problem) {'error'} else {'ok'});Title=$(if ($problem) {T 'verdictProblems'} elseif ($isNetworkOnly) {T 'verdictNetworkOk'} else {T 'verdictOk'});Reasons=@($reasons.ToArray() | Select-Object -Unique);NetworkOnly=$isNetworkOnly}
 }
 function Get-Recommendations([object]$Run) {
     $items=[Collections.Generic.List[string]]::new()
+    if ($Run.PSObject.Properties['Safety'] -and $Run.Safety.StopReason) { return @((Get-SafetyMessage $Run)) }
     $active=@($Run.Profiles | Where-Object { $_.Active } | Select-Object -First 1)
     if ($active.Count -eq 0) { $active=@($Run.Profiles | Select-Object -First 1) }
     $full=@($Run.Profiles | Where-Object { $_.Success })
@@ -1043,7 +1248,8 @@ function Get-Recommendations([object]$Run) {
     if (-not $networkMode -and $Run.Context.KnownInstall -and -not $Run.Context.BridgePaths.Count) { $items.Insert(0,(T 'bridgeAdvice')) }
     if ($active.Count -and (-not $active[0].Success -or ('sasl_tls_required' -in @($currentIssues.Code) -and -not $active[0].Tls))) {
         if ($null -ne $alternative) {
-            if ($alternative.Tls) { $items.Insert(0,((T 'profileAdvice') -f (Get-AdviceProfileName $alternative),$alternative.Host,$alternative.Port,(T 'tlsOn'))) }
+            if ((Get-ProfileTransport $alternative) -eq 'wss') { $items.Insert(0,((T 'wssProfileAdvice') -f (Get-AdviceProfileName $alternative),$alternative.Host,$alternative.Port,(Get-ProfileWsPath $alternative))) }
+            elseif ($alternative.Tls) { $items.Insert(0,((T 'profileAdvice') -f (Get-AdviceProfileName $alternative),$alternative.Host,$alternative.Port,(T 'tlsOn'))) }
             else {
                 $items.Insert(0,(T 'guestOnlyAdvice'))
                 $items.Insert(0,((T 'guestProfileAdvice') -f (Get-AdviceProfileName $alternative),$alternative.Host,$alternative.Port))
@@ -1097,11 +1303,13 @@ function Get-ReportText([object]$Run) {
         $lines.Add((T 'badConfig'))
         foreach ($issue in $Run.Context.Issues) { $lines.Add('  '+$issue.Profile+' '+$issue.Code) }
     }
+    if ($Run.PSObject.Properties['Safety']) { $lines.Add(('Safety: attempts={0}/12; minimum_delay=5s; repeat_delay=60s; rolling_window=10min; stop={1}; until_utc={2}' -f $Run.Safety.ConnectionCount,$Run.Safety.StopReason,$Run.Safety.BlockedUntil)) }
+    foreach ($profile in $Run.Profiles) { $lines.Add(('Profile [{0}]: {1}://{2}:{3}{4}; TLS={5}' -f $profile.Name,(Get-ProfileTransport $profile),$profile.Host,$profile.Port,(Get-ProfileWsPath $profile),$profile.Tls)) }
     $lines.Add((T 'stages')+':')
     foreach ($entry in $Run.Tests) {
         $lines.Add(('[{0}] {1} [{2}] {3}:{4} {5} {6} => {7}' -f (T $entry.Status),(T $entry.Kind),$entry.Profile,$entry.Server,$entry.Port,$entry.Family,$entry.Address,$entry.Code))
         if ($null -ne $entry.Details) {
-            foreach ($key in @('SocketError','CertificateErrors','ChainStatus','Protocol','IrcReason')) {
+            foreach ($key in @('SocketError','CertificateErrors','ChainStatus','Protocol','Subprotocol','UpgradeStatus','IrcReason')) {
                 if ($entry.Details.$key) { $lines.Add('  '+$key+'='+[string]$entry.Details.$key) }
             }
             if ($entry.Kind -in @('irc','alternate_irc') -and $entry.Status -eq 'ok') { $lines.Add('  QUIT='+[string]$entry.Details.QuitSent+'; PONG='+[string]$entry.Details.PongSent) }
@@ -1158,8 +1366,8 @@ function Show-RunSummary([object]$Run) {
     if ($verdict.Status -eq 'ok') { Write-Ui $(if ($verdict.NetworkOnly) {T 'verifiedNetwork'} else {T 'verifiedAddon'}) }
     Write-Ui ''
     foreach ($connectionProfile in $Run.Profiles) {
-        $state=if ($connectionProfile.Success) {T 'profileReady'} else {T 'profileFailed'}
-        $failed=@($Run.Tests | Where-Object { $_.Profile -eq $connectionProfile.Name -and $_.Kind -in @('dns','tcp','tls','irc') -and $_.Status -eq 'error' -and $_.Family -ne 'TLS-candidate' } | Select-Object -Last 1)
+        $state=if ($connectionProfile.Success) {T 'profileReady'} elseif (-not @($Run.Tests | Where-Object { $_.Profile -eq $connectionProfile.Name -and $_.Kind -in @('tcp','wss') -and $_.Status -ne 'skip' }).Count) {T 'profileUnverified'} else {T 'profileFailed'}
+        $failed=@($Run.Tests | Where-Object { $_.Profile -eq $connectionProfile.Name -and $_.Kind -in @('dns','tcp','tls','wss','irc') -and $_.Status -eq 'error' -and $_.Family -ne 'TLS-candidate' } | Select-Object -Last 1)
         if (-not $connectionProfile.Success -and $failed.Count) {
             if ($failed[0].Kind -eq 'tls') { $state=T 'tcpReadyTlsFailed' }
             $state+=' ['+$failed[0].Code+']'
@@ -1168,7 +1376,7 @@ function Show-RunSummary([object]$Run) {
         $name=$connectionProfile.Name
         if ($connectionProfile.Active) { $name+=' ('+(T 'active')+')' }
         if ($connectionProfile.ProbeOnly) { $name=T 'additional' }
-        Write-Ui ('  '+$name+': '+$connectionProfile.Host+':'+$connectionProfile.Port+' — '+$state) -ForegroundColor $(if ($connectionProfile.Success) {'Green'} else {'Yellow'})
+        Write-Ui ('  '+$name+': '+(Get-ProfileTransport $connectionProfile)+'://'+$connectionProfile.Host+':'+$connectionProfile.Port+' — '+$state) -ForegroundColor $(if ($connectionProfile.Success) {'Green'} else {'Yellow'})
     }
     $alternative=Get-TestedAlternative $Run
     if ($null -ne $alternative -and -not $alternative.Tls -and @($Run.Profiles | Where-Object { $_.Active -and -not $_.Success }).Count) {
