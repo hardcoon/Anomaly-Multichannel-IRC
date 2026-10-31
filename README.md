@@ -16,11 +16,11 @@
 
 ## Диагностика для игроков
 
-[Скачать диагностику игрового чата 1.0.3](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.7/Game-Chat-Diagnostics-1.0.3.zip).
+[Скачать диагностику игрового чата 1.0.4](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.7/Game-Chat-Diagnostics-1.0.4.zip).
 Это отдельная необязательная утилита прежде всего для игроков, у которых
 не получается подключиться к чату. Подходит для обычной и SQLite-версии:
 проверяет соединение, ищет возможные сетевые ограничения и сохраняет TXT-отчёт
-с рекомендациями. [Краткая инструкция запуска](https://github.com/hardcoon/Anomaly-Multichannel-IRC/blob/v0.2.7/tools/irc_diagnostics/README_RU.md).
+с рекомендациями. Проверяет TCP/TLS и WSS, использует паузы между попытками и останавливается при ответе сервера о блокировке. [Краткая инструкция запуска](tools/irc_diagnostics/README_RU.md).
 
 ## Документация
 

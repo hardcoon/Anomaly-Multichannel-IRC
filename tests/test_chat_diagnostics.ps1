@@ -7,6 +7,11 @@ Initialize-NetworkProbe
 if (-not $OutputRoot) { $OutputRoot=Join-Path ([IO.Path]::GetTempPath()) ('chat-diagnostics-tests-'+[Guid]::NewGuid().ToString('N')) }
 [void][IO.Directory]::CreateDirectory($OutputRoot)
 $script:Checks=0
+$script:ProbeStateDirectory=Join-Path $OutputRoot 'guard-state'
+$script:FakeProbeNow=[DateTime]::UtcNow
+function Get-ProbeUtcNow { return $script:FakeProbeNow }
+function Wait-ProbeDelay([int]$Milliseconds) { $script:FakeProbeNow=$script:FakeProbeNow.AddMilliseconds($Milliseconds) }
+
 function Assert([bool]$Condition,[string]$Message) { if (-not $Condition) { throw $Message }; $script:Checks++ }
 function Write-Config([string]$Path,[string]$Text) { [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($Path)); [IO.File]::WriteAllText($Path,$Text,[Text.UTF8Encoding]::new($true)) }
 
@@ -45,12 +50,6 @@ try {
     $unused=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0); $unused.Start(); $closed=$unused.LocalEndpoint.Port; $unused.Stop()
     $r=[AnomalyIrcDiagnostics.NetworkProbe]::Connect('localhost','127.0.0.1',$closed,$false,$true,4000)
     Assert ($r.Code -eq 'TCP_REFUSED') 'Refused TCP connection classification failed.'
-    $scanWatch=[Diagnostics.Stopwatch]::StartNew()
-    $scan=[AnomalyIrcDiagnostics.NetworkProbe]::ScanPorts([string[]]@('127.0.0.1','127.0.0.1','127.0.0.1'),[int[]]@([int]$ports.success,$closed,[int]$ports.reject),1000,5000)
-    Assert ($scan.Count -eq 3 -and $scan[0].Code -eq 'TCP_OK' -and $scan[1].Tcp -eq 'error' -and $scan[1].Code -in @('TCP_REFUSED','TCP_TIMEOUT') -and $scan[2].Code -eq 'TCP_OK') ('Port survey lost endpoint order or confused TCP and IRC refusal: '+($scan | ConvertTo-Json -Compress))
-    Assert ($scanWatch.ElapsedMilliseconds -ge 900) 'Port survey flooded one address instead of pacing attempts.'
-    $scan=[AnomalyIrcDiagnostics.NetworkProbe]::ScanPorts([string[]]@('127.0.0.1'),[int[]]@([int]$ports.success),1000,0)
-    Assert ($scan[0].Code -eq 'TIME_BUDGET' -and $scan[0].Tcp -eq 'skip') 'Skipped port survey was presented as a network failure.'
     $plainPorts=@(Get-HybridPlainPorts)
     Assert ($plainPorts.Count -eq 11 -and (@($plainPorts | Sort-Object) -join ',') -eq (@(@(6660..6669)+7000 | Sort-Object) -join ',')) 'Official plaintext port list is incomplete or contains duplicates.'
     Assert (6697 -notin $plainPorts) 'TLS listener was included in the plaintext port list.'
@@ -60,7 +59,7 @@ try {
     $myProfile=[pscustomobject]@{Name='myprofile';Host='nexus.hybridirc.com';Port=6697;Tls=$true;Active=$true;Valid=$true;Success=$false;Suggested=$null}
     $profileContext=[pscustomobject]@{Profiles=@($myProfile)}
     $probeProfiles=@(Get-ProbeProfiles $profileContext)
-    Assert ($probeProfiles.Count -eq 4 -and $profileContext.Profiles.Count -eq 1) 'Diagnostic alternatives overwrote actual configured profiles.'
+    Assert ($probeProfiles.Count -eq 5 -and $profileContext.Profiles.Count -eq 1) 'Diagnostic alternatives overwrote actual configured profiles.'
     foreach ($domain in @('sirius.hybridirc.com','ipv4.hybridirc.com','ipv6.hybridirc.com')) {
         $candidate=@($probeProfiles | Where-Object { $_.Host -eq $domain })
         Assert ($candidate.Count -eq 1 -and $candidate[0].Port -eq 6697 -and $candidate[0].Tls -and -not $candidate[0].Active) 'Additional domain missing or configured with an invalid transport.'
@@ -70,14 +69,6 @@ try {
     Assert (@(Get-ProbeProfiles $alreadyPresent | Where-Object { $_.Host -eq 'sirius.hybridirc.com' }).Count -eq 1) 'An already configured domain was added twice.'
     $unrelated=[pscustomobject]@{Profiles=@([pscustomobject]@{Name='other';Host='other.example.test';Port=6697;Tls=$true;Active=$true})}
     Assert (@(Get-ProbeProfiles $unrelated).Count -eq 1) 'Unrelated IRC installation unexpectedly scanned HybridIRC.'
-    $surveyProfile=[pscustomobject]@{Name='survey';Host='nexus.hybridirc.com';Port=[int]$ports.success;Tls=$true;Active=$true;Addresses=@('127.0.0.1');Success=$false;Suggested=$null;GuestAlternative=$null}
-    $surveyRun=[pscustomobject]@{Profiles=@($surveyProfile);Tests=[Collections.Generic.List[object]]::new();PortScan=@()}
-    Invoke-PortSurvey $surveyRun @([int]$ports.success,$closed)
-    Assert ($surveyRun.PortScan.Count -eq 2 -and $surveyRun.Tests.Count -eq 2) 'Port survey duplicated or dropped a configured endpoint.'
-    Assert ((Find-PortSurveyResult $surveyRun $surveyProfile '127.0.0.1' $closed).Tcp -eq 'error') 'Survey lookup returned the wrong endpoint.'
-    $beforeTests=$surveyRun.Tests.Count
-    Test-PlainAlternatives $surveyRun $surveyProfile '127.0.0.1' @($closed)
-    Assert ($surveyRun.Tests.Count -eq $beforeTests -and $null -eq $surveyProfile.GuestAlternative) 'A closed surveyed port was retried as a guest alternative.'
     Assert (Test-PortFilter @('Any') @(6697)) 'Any port filter failed.'
     Assert (Test-PortFilter @('6660-6699') @(6697)) 'Port range filter failed.'
     Assert (-not (Test-PortFilter @('6667') @(6697))) 'Unrelated port filter matched.'
@@ -184,7 +175,7 @@ try {
     $context.BridgePaths=@('C:\Test\bin\pf_irc_bridge.exe')
     $networkContext=Get-DiagnosticContext $install $install -NetworkOnly
     Assert ($networkContext.GameRoot -eq '' -and $networkContext.AddonRoot -eq '' -and $networkContext.LogPath -eq '' -and $networkContext.BridgePaths.Count -eq 0) 'Network-only mode collected addon or player files.'
-    Assert ($networkContext.Profiles.Count -eq 2 -and $networkContext.SourcePath -eq '') 'Network-only mode read the selected addon configuration.'
+    Assert ($networkContext.Profiles.Count -eq 3 -and $networkContext.SourcePath -eq '') 'Network-only mode read the selected addon configuration.'
     $run.Context=$networkContext; $run.Logs=$safe
     $verdict=Get-RunVerdict $run
     Assert ($verdict.Status -eq 'ok' -and $verdict.NetworkOnly -and $verdict.Title -eq 'Соединение с серверами работает') 'Network-only success incorrectly claims the addon is working.'
@@ -215,10 +206,11 @@ try {
         $script:UiLanguage='ru'
         $failedTls=[pscustomobject]@{Name='primary';Host='localhost';Port=[int]$ports.success;Tls=$true;Active=$true;Success=$false;Suggested=$null;GuestAlternative=$null}
         $fallbackLocal=[pscustomobject]@{Programs=@();Services=@();Drivers=@();Adapters=@();FirewallRules=@();FirewallProfiles=@();Status='ok';FirewallComplete=$true;Os='Test';Notes=@();Antivirus=@();Proxy=$false}
-        $fallbackRun=[pscustomobject]@{Version='test';Time='2026-10-30T07:00:00Z';Admin=$false;Context=$networkContext;Profiles=@($failedTls);Tests=[Collections.Generic.List[object]]::new();Logs=@();Local=$fallbackLocal;Elapsed=0;Comparison=@();ReportPath=''}
+        $fallbackRun=[pscustomobject]@{Safety=$null;Version='test';Time='2026-10-30T07:00:00Z';Admin=$false;Context=$networkContext;Profiles=@($failedTls);Tests=[Collections.Generic.List[object]]::new();Logs=@();Local=$fallbackLocal;Elapsed=0;Comparison=@();ReportPath=''}
+        Assert (Start-ProbeSession $fallbackRun) 'Fallback guard session failed.'
         Add-TestRecord $fallbackRun 'tcp' 'primary' 'localhost' $failedTls.Port 'IPv4' '127.0.0.1' 'ok' 'TCP_OK'
         Add-TestRecord $fallbackRun 'tls' 'primary' 'localhost' $failedTls.Port 'IPv4' '127.0.0.1' 'error' 'TLS_FAILED'
-        Test-PlainAlternatives $fallbackRun $failedTls '127.0.0.1' @([int]$ports.reject)
+        Test-PlainAlternatives $fallbackRun $failedTls '127.0.0.1' @([int]$ports.refuse)
         Assert ($null -eq $failedTls.GuestAlternative) 'An open port with IRC refusal became a suggested connection.'
         Assert (@($fallbackRun.Tests | Where-Object { $_.Kind -eq 'alternate' -and $_.Status -eq 'ok' }).Count -eq 1) 'Plain TCP result disappeared when the guest was refused.'
         Assert (@($fallbackRun.Tests | Where-Object { $_.Kind -eq 'alternate_irc' -and $_.Code -eq 'IRC_REJECTED' }).Count -eq 1) 'Plain guest refusal was not recorded separately.'
@@ -254,11 +246,12 @@ try {
         Assert (@($fallbackRun.Tests | Where-Object { $_.Kind -eq 'alternate_irc' }).Count -eq $beforeGuest) 'Unneeded guest sign-in was sent while a TLS candidate already worked.'
         $deadlineProfile=[pscustomobject]@{Name='limited';Host='localhost';Port=6697;Tls=$true;Active=$false;Success=$false;Suggested=$null;GuestAlternative=$null}
         try {
+            $fallbackRun.Profiles=@($deadlineProfile)
             $script:Deadline=[DateTime]::UtcNow.AddSeconds(-1)
-            Test-PlainAlternatives $fallbackRun $deadlineProfile '127.0.0.1' @([int]$ports.success)
+            Test-PlainAlternatives $fallbackRun $deadlineProfile '127.0.0.1' @([int]$ports.silent)
             Assert ($null -eq $deadlineProfile.GuestAlternative) 'Unperformed guest sign-in was treated as verified after time budget expiry.'
-            Assert (@($fallbackRun.Tests | Where-Object { $_.Profile -eq 'limited' -and $_.Code -eq 'TIME_BUDGET' }).Count -eq 1) 'Alternative probe bypassed the overall deadline.'
-        } finally { $script:Deadline=$null }
+            Assert (@($fallbackRun.Tests | Where-Object { $_.Profile -eq 'limited' -and $_.Kind -eq 'alternate' -and $_.Code -eq 'PROBE_TIME_BUDGET' }).Count -eq 1) 'Alternative probe bypassed the overall deadline.'
+        } finally { $script:Deadline=$null; $fallbackRun.Safety.StopReason='' }
         $extraTls=[pscustomobject]@{Name='candidate_sirius';Host='sirius.hybridirc.com';Port=6697;Tls=$true;Active=$false;Success=$true;Suggested=$null;ProbeOnly=$true;EditProfileName='myprofile'}
         $extraRun=[pscustomobject]@{Context=$networkContext;Profiles=@($myProfile,$extraTls);Tests=@();Logs=@();Local=$null}
         $extraAdvice=@(Get-Recommendations $extraRun)
@@ -277,10 +270,12 @@ try {
             function Get-ProbeProfiles { param($Context); return $script:FixtureProfiles }
             function Start-LocalWorker { param($Context,$Profiles,$RemoteAddresses,$ReportRoot); return $null }
             function Get-WebTarget { param($Context); return '' }
+            Stop-ProbeSession $fallbackRun
+            $script:FakeProbeNow=$script:FakeProbeNow.AddSeconds(65)
             $orchestrated=Invoke-DiagnosticRun $networkContext $OutputRoot
-            Assert ($orchestrated.Profiles.Count -eq 5 -and @($orchestrated.Profiles | Where-Object { $_.Success }).Count -eq 5) 'Five-target DNS/port/guest workflow did not complete against real loopback servers.'
-            Assert ($orchestrated.PortScan.Count -ge 5 -and @($orchestrated.Tests | Where-Object { $_.Kind -eq 'port' -and $_.Status -eq 'ok' }).Count -eq 5) 'Full runner skipped the initial port survey.'
-            Assert ($orchestrated.Context.Profiles.Count -eq 2 -and $orchestrated.Profiles[4].EditProfileName -eq 'fixture1') 'Full runner changed saved profiles or lost the additional-address target mapping.'
+            Assert ($orchestrated.Profiles.Count -eq 5 -and @($orchestrated.Profiles | Where-Object { $_.Success }).Count -eq 1) 'Deduplicated loopback workflow did not preserve the active profile success.'
+            Assert ($orchestrated.PortScan.Count -eq 0 -and $orchestrated.Safety.ConnectionCount -eq 1) 'Runner still performs duplicate connections or a port sweep.'
+            Assert ($orchestrated.Context.Profiles.Count -eq 3 -and $orchestrated.Profiles[4].EditProfileName -eq 'fixture1') 'Full runner changed saved profiles or lost the additional-address target mapping.'
         } finally {
             Set-Item Function:\Get-ProbeProfiles $savedProbes
             Set-Item Function:\Start-LocalWorker $savedWorker

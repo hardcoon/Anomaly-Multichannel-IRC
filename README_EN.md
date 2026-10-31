@@ -16,11 +16,11 @@ one variant. History is not transferred between variants automatically.
 
 ## Diagnostics for players
 
-[Download Game chat diagnostics 1.0.3](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.7/Game-Chat-Diagnostics-1.0.3.zip).
+[Download Game chat diagnostics 1.0.4](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.7/Game-Chat-Diagnostics-1.0.4.zip).
 This optional standalone utility is primarily for players who cannot connect
 to the chat. It supports both the standard and SQLite addon versions, checks
 connectivity, looks for potential network restrictions and saves a TXT report
-with recommendations. [Quick start](https://github.com/hardcoon/Anomaly-Multichannel-IRC/blob/v0.2.7/tools/irc_diagnostics/README_EN.md).
+with recommendations. Checks TCP/TLS and WSS, spaces connection attempts and stops when the server reports a restriction. [Quick start](tools/irc_diagnostics/README_EN.md).
 
 ## Documentation
 

@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import re
 import socket
 import ssl
+import struct
 import threading
 import time
 
@@ -46,6 +49,66 @@ def main() -> None:
     def client(connection: socket.socket, mode: str) -> None:
         commands: list[str] = []
         nick_valid = True
+        websocket = mode.startswith('ws_')
+        ws_protocol = 'text.ircv3.net' if mode == 'ws_text' else 'binary.ircv3.net'
+        ws_fragments = bytearray()
+
+        def exact(size: int) -> bytes:
+            result = b''
+            while len(result) < size:
+                piece = connection.recv(size - len(result))
+                if not piece:
+                    raise OSError('closed')
+                result += piece
+            return result
+
+        def frame(opcode: int, data: bytes, final: bool = True) -> None:
+            header = bytes([(128 if final else 0) | opcode])
+            header += bytes([len(data)]) if len(data) < 126 else b'\x7e' + struct.pack('!H', len(data))
+            connection.sendall(header + data)
+
+        def send(data: bytes) -> None:
+            if websocket:
+                payload = data.rstrip(b'\r\n')
+                if mode == 'ws_legacy':
+                    payload += b'\r\n'
+                opcode = 1 if ws_protocol == 'text.ircv3.net' else 2
+                if mode == 'ws_fragment':
+                    frame(opcode, payload[:3], False)
+                    frame(9, b'ws-ping')
+                    frame(0, payload[3:])
+                else:
+                    frame(opcode, payload)
+            else:
+                connection.sendall(data)
+
+        def receive() -> bytes:
+            if not websocket:
+                return connection.recv(2048)
+            while True:
+                header = exact(2)
+                if not header[1] & 128:
+                    commands.append('UNMASKED_CLIENT_FRAME')
+                    raise OSError('client mask required')
+                size = header[1] & 127
+                if size == 126:
+                    size = struct.unpack('!H', exact(2))[0]
+                if size > 8192 or size == 127:
+                    raise OSError('frame limit')
+                mask = exact(4)
+                payload = bytes(b ^ mask[i % 4] for i, b in enumerate(exact(size)))
+                opcode = header[0] & 15
+                if opcode == 8:
+                    return b''
+                if opcode == 10:
+                    commands.append('WS_PONG')
+                    continue
+                if opcode not in (1, 2):
+                    raise OSError('unexpected client opcode')
+                if b'\r' in payload or b'\n' in payload:
+                    commands.append('EMBEDDED_WS_CRLF')
+                    raise OSError('IRCv3 frames must not include CRLF')
+                return payload + b'\r\n'
         try:
             connection.settimeout(3)
             if mode == "tls_untrusted":
@@ -58,15 +121,41 @@ def main() -> None:
                 connection.recv(4096)
                 connection.sendall(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                 return
+            if websocket:
+                header = b''
+                while not header.endswith(b'\r\n\r\n') and len(header) < 8192:
+                    header += exact(1)
+                lines = header.decode('ascii').split('\r\n')
+                commands.append('UPGRADE')
+                if mode == 'ws_rate_limit':
+                    connection.sendall(b'HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n')
+                    return
+                if not lines[0].startswith('GET /irc?diagnostic=1 HTTP/1.1'):
+                    commands.append('WRONG_WS_PATH')
+                headers = dict(line.split(': ', 1) for line in lines[1:] if ': ' in line)
+                accept = base64.b64encode(hashlib.sha1((headers['Sec-WebSocket-Key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').encode()).digest()).decode()
+                if mode == 'ws_bad_accept':
+                    accept = 'invalid'
+                if mode == 'ws_legacy':
+                    ws_protocol = 'binary'
+                if mode == 'ws_bad_protocol':
+                    ws_protocol = 'unrequested'
+                connection.sendall(('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\nSec-WebSocket-Protocol: ' + ws_protocol + '\r\n\r\n').encode())
+                if mode in ('ws_bad_accept', 'ws_bad_protocol'):
+                    commands.append('DATA_AFTER_BAD_UPGRADE' if connection.recv(2048) else 'CLOSED_AFTER_BAD_UPGRADE')
+                    return
+                if mode == 'ws_oversize':
+                    frame(2, b'x' * 9000)
+                    return
             if mode != "silent":
-                connection.sendall(b"PING :fixture-check\r\n")
+                send(b"PING :fixture-check\r\n")
             buffer = b""
             nicks = 0
             registered = False
             got_user = False
             got_pong = False
             while True:
-                chunk = connection.recv(2048)
+                chunk = receive()
                 if not chunk:
                     break
                 buffer += chunk
@@ -81,20 +170,26 @@ def main() -> None:
                         nicks += 1
                         nick_valid &= bool(re.fullmatch(r"Diag_[a-f0-9]{8}", payload))
                         if mode == "nick_retry" and nicks == 1:
-                            connection.sendall(b":fixture 433 * Diagnostic :Nickname in use\r\n")
+                            send(b":fixture 433 * Diagnostic :Nickname in use\r\n")
                     elif verb == "USER":
                         got_user = True
                     elif verb == "PONG":
                         got_pong = True
                     if got_user and mode == "reject" and not registered:
                         registered = True
-                        connection.sendall(b"ERROR :Too many connections\r\n")
+                        send(b"ERROR :Too many connections\r\n")
+                    elif got_user and mode in ('ban_notice', 'ws_ban') and not registered:
+                        registered = True
+                        send(b':fixture NOTICE * :You are temporarily banned from this network.\r\n')
+                    elif got_user and mode == 'refuse' and not registered:
+                        registered = True
+                        send(b'ERROR :Unavailable during maintenance\r\n')
                     elif got_user and mode == "oversize" and not registered:
                         registered = True
-                        connection.sendall(b":" + b"x" * 9000 + b"\r\n")
-                    elif got_user and got_pong and mode in {"success", "nick_retry"} and not registered and (mode != "nick_retry" or nicks >= 2):
+                        send(b":" + b"x" * 9000 + b"\r\n")
+                    elif got_user and got_pong and mode in {"success", "nick_retry", "ws_success", "ws_text", "ws_fragment", "ws_legacy"} and not registered and (mode != "nick_retry" or nicks >= 2):
                         registered = True
-                        connection.sendall(b":fixture 001 Diagnostic :Welcome\r\n")
+                        send(b":fixture 001 Diagnostic :Welcome\r\n")
         except (OSError, ssl.SSLError):
             pass
         finally:
@@ -103,7 +198,7 @@ def main() -> None:
 
     listeners: list[socket.socket] = []
     ports: dict[str, int] = {}
-    for mode in ("success", "nick_retry", "reject", "silent", "oversize", "tls_untrusted", "web_503"):
+    for mode in ("success", "nick_retry", "reject", "refuse", "ban_notice", "silent", "oversize", "tls_untrusted", "web_503", "ws_success", "ws_text", "ws_fragment", "ws_legacy", "ws_bad_accept", "ws_bad_protocol", "ws_oversize", "ws_ban", "ws_rate_limit"):
         listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         listener.bind(("127.0.0.1", 0))
         listener.listen(8)
