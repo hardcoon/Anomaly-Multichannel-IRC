@@ -122,14 +122,12 @@
         <texture id="ui_pf_irc_line_vertical_back" x="560" y="16" width="1" height="1" />
         <texture id="ui_pf_irc_line_vertical_e" x="560" y="16" width="1" height="1" />
     </file>
-    <!-- Tight, symmetric UVs of the existing Anomaly checkbox artwork.
-         The stock 88x58 cell has wide padding that squeezes an 18x24 widget.
-         These addon-owned IDs do not alter checkboxes outside the IRC tab. -->
-    <file name="ui\ui_options">
-        <texture id="ui_pf_irc_checkbox_e" x="218" y="1382" width="56" height="50" />
-        <texture id="ui_pf_irc_checkbox_h" x="218" y="1556" width="56" height="50" />
-        <texture id="ui_pf_irc_checkbox_t" x="218" y="1440" width="56" height="50" />
-        <texture id="ui_pf_irc_checkbox_d" x="218" y="1498" width="56" height="50" />
+    <!-- Standalone checkbox atlas: normal, hover, checked, disabled. -->
+    <file name="ui\ui_pf_irc_checkboxes">
+        <texture id="ui_pf_irc_checkbox_e" x="4" y="7" width="56" height="50" />
+        <texture id="ui_pf_irc_checkbox_h" x="68" y="7" width="56" height="50" />
+        <texture id="ui_pf_irc_checkbox_t" x="132" y="7" width="56" height="50" />
+        <texture id="ui_pf_irc_checkbox_d" x="196" y="7" width="56" height="50" />
     </file>
     <file name="ui\ui_pf_irc_buttons">
         <texture id="ui_pf_irc_authorize_e" x="0" y="0" width="420" height="60" />

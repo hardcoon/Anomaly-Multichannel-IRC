@@ -29,16 +29,35 @@ if ($layout.SelectNodes('//*[texture="ui_pf_irc_checkbox"]').Count -ne $paths.Co
     $layout.SelectNodes('//*[texture="ui_inGame2_checkbox"]').Count -ne 0) {
     throw 'Some IRC checkboxes still use the padded stock sprite.'
 }
-$expectedY = @{ e=1382; h=1556; t=1440; d=1498 }
+$atlasPath = Join-Path $Addon 'gamedata\textures\ui\ui_pf_irc_checkboxes.dds'
+if (-not (Test-Path -LiteralPath $atlasPath)) { throw 'The standalone checkbox atlas is missing.' }
+$atlas = [IO.File]::ReadAllBytes($atlasPath)
+if ($atlas.Length -lt 128 -or [Text.Encoding]::ASCII.GetString($atlas,0,4) -ne 'DDS ') {
+    throw 'Invalid checkbox DDS header.'
+}
+$atlasHeight = [BitConverter]::ToUInt32($atlas,12)
+$atlasWidth = [BitConverter]::ToUInt32($atlas,16)
+$rectangles = @()
 foreach ($state in @('e','h','t','d')) {
     $sprite = $textures.SelectSingleNode('//texture[@id="ui_pf_irc_checkbox_' + $state + '"]')
-    if (-not $sprite -or $sprite.ParentNode.name -ne 'ui\ui_options' -or
-        (Number $sprite 'x') -ne 218 -or (Number $sprite 'y') -ne $expectedY[$state] -or
+    if (-not $sprite -or $sprite.ParentNode.name -ne 'ui\ui_pf_irc_checkboxes' -or
         (Number $sprite 'width') -ne 56 -or (Number $sprite 'height') -ne 50) {
-        throw ('Wrong checkbox UV for state: ' + $state)
+        throw ('Wrong checkbox atlas or sprite dimensions: ' + $state)
     }
+    $x = Number $sprite 'x'; $y = Number $sprite 'y'
+    $width = Number $sprite 'width'; $height = Number $sprite 'height'
+    if ($x -lt 0 -or $y -lt 0 -or $x + $width -gt $atlasWidth -or $y + $height -gt $atlasHeight) {
+        throw ('Checkbox UV exceeds its atlas: ' + $state)
+    }
+    foreach ($other in $rectangles) {
+        if ($x -lt $other.x + $other.width -and $x + $width -gt $other.x -and
+            $y -lt $other.y + $other.height -and $y + $height -gt $other.y) {
+            throw 'Checkbox state sprites overlap.'
+        }
+    }
+    $rectangles += @{x=$x; y=$y; width=$width; height=$height}
 }
-Write-Host ('PASS: all ' + $paths.Count + ' checkboxes use 18x24 bounds and a -2 optical baseline offset; 4 stock texture states preserved.')
+Write-Host ('PASS: all ' + $paths.Count + ' checkboxes use unchanged 18x24 bounds and optical alignment; 4 states resolve inside the standalone atlas.')
 
 $left = $layout.SelectSingleNode('/w/settings/public_panel')
 $right = $layout.SelectSingleNode('/w/settings/private_panel')
