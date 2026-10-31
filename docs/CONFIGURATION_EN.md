@@ -408,6 +408,27 @@ and the outer `tab` container dimensions. These are script values, not LTX optio
 Keep the technical ID `eptChat` unchanged: scripts use it to identify the chat
 page. Edit the page content in `gamedata/configs/ui/pda_irc_chat_16.xml`.
 
+## Checkbox atlas
+
+All 16 sign-in, settings and registration checkboxes use the standalone
+`gamedata/textures/ui/ui_pf_irc_checkboxes.dds` texture, sized `256×64`.
+States run left to right: normal (`e`), hover (`h`), checked (`t`), disabled
+(`d`). Each state has a `64×64` tile; its `56×50` sprite begins at an offset
+of `4` pixels from the left and `7` from the top of the tile.
+
+The editable PNG is included in the sources at
+`tools/assets/pf_irc_checkbox_states.png`. Build the DDS with Python and Pillow:
+
+```powershell
+python tools/build_pf_irc_checkboxes.py
+```
+
+Keep the atlas size and state positions. UV coordinates are defined in
+`gamedata/configs/ui/textures_descr/ui_pf_irc_controls.xml` as
+`ui_pf_irc_checkbox_e/h/t/d`. The PNG and build tool are needed only for editing;
+the installed addon uses the DDS. Fully restart the game after replacing the
+texture. Stock fonts and other interface resources are configured separately.
+
 ## Applying changes
 
 | Change | How to apply |
