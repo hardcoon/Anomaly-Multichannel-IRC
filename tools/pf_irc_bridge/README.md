@@ -1,6 +1,6 @@
 # pf_irc_bridge source
 
-Bridge **1.4.3**, included in the **0.2.7-dev** source branches. Optional account sign-in uses
+Bridge **1.4.3**, included with addon **0.2.7**. Optional account sign-in uses
 SASL PLAIN over TLS before channel joins. Saved credentials live outside the
 game in `%LOCALAPPDATA%\AnomalyMultichannelIRC\credentials`, protected for
 the current Windows user. Passwords are excluded from diagnostics and history.
