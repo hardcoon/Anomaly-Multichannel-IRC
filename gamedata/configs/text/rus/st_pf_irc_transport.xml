@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+    <string id="pf_irc_transport"><text>Подключение</text></string>
+    <string id="pf_irc_transport_hint"><text>Нажмите для выбора TCP или WSS. WSS всегда использует TLS. Адрес и порт задаются отдельно.</text></string>
+    <string id="pf_irc_websocket_path"><text>Путь WSS</text></string>
+    <string id="pf_irc_status_websocket"><text>Подключение WSS</text></string>
+    <string id="pf_irc_error_transport"><text>Выберите тип подключения TCP или WSS.</text></string>
+    <string id="pf_irc_error_websocket_path"><text>Путь WSS должен начинаться с / и не содержать пробелов, параметров или фрагмента.</text></string>
+    <string id="pf_irc_error_websocket"><text>Не удалось установить WebSocket-соединение. Проверьте адрес, порт и путь WSS.</text></string>
+</string_table>

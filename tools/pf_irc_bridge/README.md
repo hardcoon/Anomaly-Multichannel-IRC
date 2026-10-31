@@ -1,10 +1,24 @@
 # pf_irc_bridge source
 
-Bridge **1.4.2**, included with addon **0.2.6**. Optional account sign-in uses
+Bridge **1.4.3**, included in the **0.2.7-dev** source branches. Optional account sign-in uses
 SASL PLAIN over TLS before channel joins. Saved credentials live outside the
 game in `%LOCALAPPDATA%\AnomalyMultichannelIRC\credentials`, protected for
 the current Windows user. Passwords are excluded from diagnostics and history.
 Guest sign-in preserves an existing saved password.
+
+Profiles default to raw IRC TCP with the existing TLS flag. Optional `transport = wss`
+and `websocket_path = /` enable secure WebSocket for both chat and registration.
+The IPC transport/path pair is appended only for WSS, preserving old TCP CONNECT,
+CONNECT_AUTH, REGISTRATION_LOGIN and REGISTRATION_CHECK requests. Framing requests
+binary.ircv3.net, text.ircv3.net (UTF-8 only), and legacy binary; message sizes are
+bounded, fragmented frames are reassembled, and CRLF is kept outside WebSocket messages.
+Certificate verification remains enabled; no plaintext downgrade is used.
+
+The bundled profiles are `main-1` (nexus, TCP/TLS 6697), `main-2` (irc,
+TCP/TLS 6697), and `main-3-wss` (irc, WSS 7002, path `/`). The first profile
+is initially selected. Selecting a different transport does not change the
+host or port automatically. The WebSocket path is server-defined, such as
+`/` or `/irc`, rather than a local file path. Empty paths default to `/`.
 
 Up to four channels can pass registration, JOIN and MODE verification at the
 same time. A slow or missing response for one channel does not hold every
@@ -50,6 +64,21 @@ Run the queue regression tests:
 ```powershell
 .\tools\test_pf_irc_bridge_queue.ps1
 ```
+
+Run WebSocket framing, compatibility, SASL and loopback transport tests:
+
+```powershell
+dotnet run --project tests/WebSocketTests.csproj -c Release
+```
+
+The tests include a real HTTP WebSocket upgrade, fragmented messages and TLS
+certificate rejection. A live server probe is separate and optional:
+
+```powershell
+dotnet run --project tests/WebSocketTests.csproj -c Release -- --live
+```
+
+It uses a temporary guest nickname, joins no channels and quits after welcome.
 
 Run participant-presence regression tests against the packaged executable:
 

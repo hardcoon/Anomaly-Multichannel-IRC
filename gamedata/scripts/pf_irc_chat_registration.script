@@ -77,8 +77,13 @@ function check(nick)
     state.phase = "nickname"
     touch()
     local profile = config.profile
-    return send({ "REGISTRATION_CHECK", config.profile_name, profile.address,
-        tostring(profile.port), tostring(profile.tls == true), profile.encoding, state.nick })
+    local fields = { "REGISTRATION_CHECK", config.profile_name, profile.address,
+        tostring(profile.port), tostring(profile.tls == true), profile.encoding, state.nick }
+    if profile.transport == "wss" then
+        fields[#fields + 1] = "wss"
+        fields[#fields + 1] = profile.websocket_path or "/"
+    end
+    return send(fields)
 end
 
 function step(value) return send({ "REGISTRATION_STEP", value }) end

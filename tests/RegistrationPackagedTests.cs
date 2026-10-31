@@ -71,7 +71,7 @@ internal static class RegistrationPackagedTests
                 using var input = new StreamReader(pipe,new UTF8Encoding(false),false,4096,true);
                 await using var output = new StreamWriter(pipe,new UTF8Encoding(false),4096,true) {AutoFlush=true,NewLine="\n"};
                 await Until(input,f=>f[0]=="HELLO");
-                await output.WriteLineAsync(Wire.Encode("REGISTRATION_CHECK","primary","127.0.0.1",port.ToString(),"false","utf-8","Explorer"));
+                await output.WriteLineAsync(Wire.Encode("REGISTRATION_CHECK","main-1","127.0.0.1",port.ToString(),"false","utf-8","Explorer"));
                 var first = await Until(input,f=>f[0]=="REGISTRATION_STATE" && f.Length>8 && f[5]=="true");
                 if (first[8]!="2" || first[6]!="true") throw new Exception("Configured countdown missing");
                 await output.WriteLineAsync(Wire.Encode("REGISTRATION_CONFIRM","/msg NickServ VERIFY REGISTER Explorer EXAMPLE","0"));
@@ -90,7 +90,7 @@ internal static class RegistrationPackagedTests
                 await using var output = new StreamWriter(pipe,new UTF8Encoding(false),4096,true) {AutoFlush=true,NewLine="\n"};
                 var restored = await Until(input,f=>f[0]=="REGISTRATION_STATE" && f.Length>8);
                 if (restored[4]!="Explorer" || restored[7]!="0" || restored[3]!="details") throw new Exception("IPC reload reset registration");
-                await output.WriteLineAsync(Wire.Encode("REGISTRATION_CHECK","primary","127.0.0.1",port.ToString(),"false","utf-8","ExplorerTwo"));
+                await output.WriteLineAsync(Wire.Encode("REGISTRATION_CHECK","main-1","127.0.0.1",port.ToString(),"false","utf-8","ExplorerTwo"));
                 await Until(input,f=>f[0]=="REGISTRATION_STATE" && f[4]=="ExplorerTwo" && f[5]=="true");
                 if (listener.Pending()) throw new Exception("Nickname edit created another TCP connection");
                 await output.WriteLineAsync(Wire.Encode("QUIT"));

@@ -2,7 +2,7 @@
 auto_login = false
 ui_language =
 registration_url = https://webchat.hybridirc.com/
-active_profile = primary
+active_profile = main-1
 notify_public_messages = true
 sound_public_messages = false
 notify_private_messages = true
@@ -17,16 +17,18 @@ highlight_administrators = true
 administrator_label_ru = Администратор
 administrator_label_en = Administrator
 
-[profile_primary_default]
+[profile_main-1_default]
 deletable = true
 address = nexus.hybridirc.com
 port = 6697
 tls = true
+transport = tcp
+websocket_path = /
 encoding = utf-8
 nick =
 history_namespace = hybridirc
 
-[channels_primary_default]
+[channels_main-1_default]
 count = 2
 channel_1 = #anomaly-main-cis
 key_1 = STARTANOMALYCIS
@@ -39,16 +41,42 @@ require_registered_channel_2 = true
 required_modes_2 = knst
 store_history_2 = true
 
-[profile_backup_default]
+[profile_main-2_default]
 deletable = true
 address = irc.hybridirc.com
 port = 6697
 tls = true
+transport = tcp
+websocket_path = /
 encoding = utf-8
 nick =
 history_namespace = hybridirc
 
-[channels_backup_default]
+[channels_main-2_default]
+count = 2
+channel_1 = #anomaly-main-cis
+key_1 = STARTANOMALYCIS
+require_registered_channel_1 = true
+required_modes_1 = knst
+store_history_1 = true
+channel_2 = #anomaly-main-en
+key_2 = STARTANOMALYEN
+require_registered_channel_2 = true
+required_modes_2 = knst
+store_history_2 = true
+
+[profile_main-3-wss_default]
+deletable = true
+address = irc.hybridirc.com
+port = 7002
+tls = true
+transport = wss
+websocket_path = /
+encoding = utf-8
+nick =
+history_namespace = hybridirc
+
+[channels_main-3-wss_default]
 count = 2
 channel_1 = #anomaly-main-cis
 key_1 = STARTANOMALYCIS

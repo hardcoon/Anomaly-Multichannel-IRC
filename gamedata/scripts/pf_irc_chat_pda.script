@@ -27,6 +27,7 @@ local STATUS_TEXT = {
     starting = "pf_irc_status_starting",
     connecting = "pf_irc_status_connecting",
     tls = "pf_irc_status_tls",
+    websocket = "pf_irc_status_websocket",
     authenticating = "pf_irc_status_authenticating",
     registered = "pf_irc_status_registered",
     verifying_channel = "pf_irc_status_verifying",
@@ -50,6 +51,9 @@ local ERROR_TEXT = {
     profile_last = "pf_irc_error_profile_last",
     address_invalid = "pf_irc_error_address",
     port_invalid = "pf_irc_error_port",
+    transport_invalid = "pf_irc_error_transport",
+    websocket_path_invalid = "pf_irc_error_websocket_path",
+    websocket_failed = "pf_irc_error_websocket",
     channel_invalid = "pf_irc_error_channel",
     channel_duplicate = "pf_irc_error_channel_duplicate",
     channel_missing = "pf_irc_error_channel_missing",
@@ -768,7 +772,7 @@ function pf_irc_chat_tab:__init() super()
     self.private_panel = xml:InitStatic("settings:private_panel", self.settings)
     local labels = { "profile_label", "address_label", "channel_label", "port_label", "tls_label",
         "key_label", "encoding_label", "nick_label", "guard_label", "modes_label", "note",
-        "channels_caption", "channel_help" }
+        "channels_caption", "channel_help", "transport_label", "websocket_path_label" }
     self.settings_labels = {}
     for _, name in ipairs(labels) do
         self.settings_labels[name] = xml:InitTextWnd("settings:" .. name, self.settings)
@@ -802,6 +806,9 @@ function pf_irc_chat_tab:__init() super()
     self.channel_mask = xml:InitStatic("settings:channel_mask", self.settings)
     self.port = xml:InitStatic("settings:port", self.settings)
     self.tls = xml:InitCheck("settings:tls", self.settings)
+    self.transport_button = xml:Init3tButton("settings:transport", self.settings)
+    self.websocket_path = xml:InitStatic("settings:websocket_path", self.settings)
+    self.websocket_path_hitbox = xml:Init3tButton("settings:websocket_path_hitbox", self.settings)
     self.key = xml:InitStatic("settings:key", self.settings)
     self.key_mask = xml:InitStatic("settings:key_mask", self.settings)
     self.encoding = xml:InitStatic("settings:encoding", self.settings)
@@ -844,13 +851,16 @@ function pf_irc_chat_tab:__init() super()
         { "settings_key", self.key, self.key_hitbox, 64, 46, self.FocusSettingsKey },
         { "settings_encoding", self.encoding, self.encoding_hitbox, 20, 46, self.FocusSettingsEncoding },
         { "settings_nick", self.nick, self.nick_hitbox, 30, 46, self.FocusSettingsNick },
-        { "settings_modes", self.modes, self.modes_hitbox, 20, 46, self.FocusSettingsModes }
+        { "settings_modes", self.modes, self.modes_hitbox, 20, 46, self.FocusSettingsModes },
+        { "settings_websocket_path", self.websocket_path, self.websocket_path_hitbox, 1024, 24, self.FocusSettingsWebsocketPath }
     }
     for _, item in ipairs(setting_fields) do
         self:Register(item[3], item[1] .. "_hitbox")
         self:AddCallback(item[1] .. "_hitbox", ui_events.BUTTON_CLICKED, item[6], self)
     end
     self:Register(self.tls, "settings_tls")
+    self:Register(self.transport_button, "settings_transport")
+    self:AddCallback("settings_transport", ui_events.BUTTON_CLICKED, self.ToggleSettingsTransport, self)
     self:Register(self.guard, "settings_guard")
     self:Register(self.channel_show, "settings_channel_show")
     self:Register(self.key_show, "settings_key_show")
@@ -1455,6 +1465,10 @@ end
 function pf_irc_chat_tab:FocusSettingsPort()
     self:HideProfileList()
     self.input_fields:focus("settings_port")
+end
+function pf_irc_chat_tab:FocusSettingsWebsocketPath()
+    self:HideProfileList()
+    self.input_fields:focus("settings_websocket_path")
 end
 function pf_irc_chat_tab:FocusSettingsKey()
     self:HideProfileList()
@@ -2381,7 +2395,7 @@ function pf_irc_chat_tab:ShowSettingsPage(page)
         self.profile_list_toggle, self.profile_delete, labels.address_label, self.address,
         self.address_hitbox, labels.port_label, self.port, self.port_hitbox, labels.tls_label,
         self.tls, labels.encoding_label, self.encoding, self.encoding_hitbox, labels.nick_label,
-        self.nick, self.nick_hitbox, labels.note
+        self.nick, self.nick_hitbox, labels.note, labels.transport_label, self.transport_button
     }
     local channels = {
         self.channel_panel, labels.channels_caption, self.settings_channel_list,
@@ -2399,6 +2413,7 @@ function pf_irc_chat_tab:ShowSettingsPage(page)
         labels.private_sound_label, self.private_sound
     }
     self:SetSettingsWindows(connection, page == "connection")
+    self:RefreshTransportSettings()
     self:SetSettingsWindows(channels, page == "channels")
     self:SetSettingsWindows(notifications, page == "notifications")
     local display = { self.display_panel, labels.display_caption, labels.display_note }
@@ -2558,6 +2573,10 @@ function pf_irc_chat_tab:FillProfile(profile_name, profile)
     self.input_fields:set_text("settings_address", tostring(profile.address or ""))
     self.input_fields:set_text("settings_port", tostring(profile.port or ""))
     self.tls:SetCheck(profile.tls == true)
+    self.settings_transport = profile.transport == "wss" and "wss" or "tcp"
+    self.settings_tcp_tls = profile.tls == true
+    self.input_fields:set_text("settings_websocket_path", tostring(profile.websocket_path or "/"))
+    self:RefreshTransportSettings()
     self.input_fields:set_text("settings_encoding", tostring(profile.encoding or "utf-8"))
     self.input_fields:set_text("settings_nick", tostring(profile.nick or ""))
     self.settings_loaded_profile_name = tostring(profile_name or ""):lower()
@@ -2665,10 +2684,33 @@ function pf_irc_chat_tab:ReadProfileForm()
     return profile_name, {
         address = self.input_fields:get_text("settings_address"), channels = self.settings_channels,
         port = tonumber(self.input_fields:get_text("settings_port")), tls = self.tls:GetCheck() == true,
+        transport = self.settings_transport or "tcp",
+        websocket_path = self.input_fields:get_text("settings_websocket_path"),
         encoding = self.input_fields:get_text("settings_encoding"),
         nick = self.input_fields:get_text("settings_nick"),
         history_namespace = namespace
     }
+end
+
+function pf_irc_chat_tab:RefreshTransportSettings()
+    local wss = self.settings_transport == "wss"
+    self.transport_button:TextControl():SetText(wss and "WSS" or "TCP")
+    if wss then self.tls:SetCheck(true) end
+    self.tls:Enable(self.settings_tab == "connection" and not wss)
+    self:SetSettingsWindows({ self.settings_labels.websocket_path_label,
+        self.websocket_path, self.websocket_path_hitbox }, self.settings_tab == "connection" and wss)
+end
+
+function pf_irc_chat_tab:ToggleSettingsTransport()
+    self:ReleaseInlineInput()
+    if self.settings_transport == "wss" then
+        self.settings_transport = "tcp"
+        self.tls:SetCheck(self.settings_tcp_tls ~= false)
+    else
+        self.settings_tcp_tls = self.tls:GetCheck() == true
+        self.settings_transport = "wss"
+    end
+    self:RefreshTransportSettings()
 end
 
 function pf_irc_chat_tab:ReadNotificationForm()

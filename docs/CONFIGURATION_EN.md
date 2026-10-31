@@ -38,7 +38,7 @@ File: `gamedata/configs/pf_irc_chat_profiles.ltx`, section `[general_default]`.
 | --- | --- |
 | `auto_login` | Authorize automatically when the PDA is first opened after loading the game. Default: `false`. |
 | `ui_language` | IRC interface language: `ru` or `en`. An empty value follows the game language until RU/EN is selected on the login page. Passwords are not stored in LTX; see [password sign-in](PASSWORD_LOGIN_EN.md). |
-| `active_profile` | Initially selected profile name, such as `primary`. |
+| `active_profile` | Initially selected profile name, such as `main-1`. |
 | `registration_url` | Legacy 0.2.3 setting. Registration and its optional web fallback now use `pf_irc_chat_registration.ini`; see below. |
 | `show_join_messages` | Show channel join events. Default: `true`. |
 | `show_leave_messages` | Show channel leave events. Default: `true`. |
@@ -107,14 +107,16 @@ usage details.
 ## Connection profiles
 
 A profile section is named `[profile_NAME_default]`, for example
-`[profile_primary_default]` or `[profile_community_default]`.
+`[profile_main-1_default]` or `[profile_community_default]`.
 
 | Parameter | Purpose |
 | --- | --- |
 | `deletable` | Allow deleting the profile and its channels through the UI. `false` blocks UI deletion, not manual file editing. |
-| `address` | IRC hostname, without an https:// scheme, port, or channel name. |
-| `port` | Connection port, 1–65535. Bundled profiles use 6697. |
-| `tls` | Encrypt the connection and validate the server certificate. |
+| `address` | Server hostname without a scheme (`https://`, `wss://`), port, path, or channel name. |
+| `port` | Connection port, 1–65535. Bundled TCP/TLS profiles use 6697; WSS uses 7002. |
+| `tls` | Encrypt the TCP connection and validate the certificate. Always enabled for WSS. |
+| `transport` | Optional connection type: `tcp` (default) or `wss`. An old profile without this option keeps its existing behavior. |
+| `websocket_path` | Path to the server's WebSocket handler. An empty or omitted value means `/`. Starts with `/`, without spaces, a query or fragment. Not used for TCP. |
 | `encoding` | IRC message encoding: `utf-8`/`utf8` or `windows-1251`/`cp1251`. Normally keep `utf-8`. This does not set the LTX file encoding. |
 | `nick` | Initial profile nickname. Leave blank so players choose their own names; do not assign one shared nickname to everyone. |
 | `history_namespace` | History storage namespace. Use Latin letters, digits, `_` and `-`; names are normalized to lowercase. Example: `my-modpack`. |
@@ -124,8 +126,65 @@ Use different namespaces for unrelated networks, otherwise identically named
 conversations share the same storage space. A missing namespace defaults to
 the profile name.
 
-`primary` and `backup` are profile names, not automatic failover instructions.
+`main-1` (nexus, TCP/TLS 6697), `main-2` (irc, TCP/TLS 6697) and
+`main-3-wss` (irc, WSS 7002, path `/`) are three separate default profiles.
+`main-1` is initially selected. These names do not enable automatic transport switching.
 Configure automatic server rotation with `failover_*`.
+
+| Profile | Hostname | Port | Connection | Path |
+| --- | --- | --- | --- | --- |
+| `main-1` | `nexus.hybridirc.com` | `6697` | TCP with TLS | — |
+| `main-2` | `irc.hybridirc.com` | `6697` | TCP with TLS | — |
+| `main-3-wss` | `irc.hybridirc.com` | `7002` | WSS | `/` |
+
+All three profiles use the same default channels with history enabled and
+`history_namespace = hybridirc`. Select a fallback profile manually.
+
+### Secure WebSocket (WSS)
+
+In the Profile settings, click Connection to switch between TCP and WSS.
+WSS reveals the WSS path field and keeps TLS enabled. Switching transport does
+not automatically change the hostname or port. Save stores the transport with
+the other profile settings.
+
+The default `main-3-wss` profile is already configured for HybridIRC WSS.
+In the game, open the in-game chat tab → gear → Profile → Profiles →
+`main-3-wss` → Save, then sign in. To select WSS by default in a modpack,
+set `active_profile = main-3-wss` under `[general_default]`.
+
+To configure another profile, change only these lines, retaining
+its other options and channel section:
+
+```ini
+address = irc.hybridirc.com
+port = 7002
+tls = true
+transport = wss
+websocket_path = /
+```
+
+Use only the hostname in `address`, without `wss://` or a path. This maps to
+`wss://irc.hybridirc.com:7002/`, documented in the
+[official HybridIRC MOTD](https://motd.hybridirc.com/).
+The WSS path field is the path from the server root to its WebSocket handler.
+For example, `websocket_path = /irc` means
+`wss://irc.example.org:7002/irc`; `/websocket` is another possible example.
+The server administrator determines this path. Keep `/` for the listed
+HybridIRC endpoint. This is not a game file path; clearing the field uses `/`.
+
+Old LTX files need no migration: omitted options mean TCP and `/`.
+History, channel, notification and registration options are unchanged.
+SASL and the registration wizard use the selected transport. WSS validates the
+server certificate and never automatically falls back to an unencrypted connection.
+
+Saved passwords are scoped to a hostname and port. Enter the password again on
+the first sign-in after switching to port `7002`; the old port's saved value remains.
+UTF-8 is recommended for WSS. Windows-1251 requires the server's binary
+WebSocket subprotocol. Diagnostics 1.0.3 tests ordinary IRC/TCP and does not
+validate WSS connections.
+A successful TCP port test alone does not validate the TLS handshake, path,
+or WebSocket response. For WSS errors, check the profile hostname, port, path and
+the bridge log; do not disable TLS for WSS.
 
 ### Adding your own profile
 

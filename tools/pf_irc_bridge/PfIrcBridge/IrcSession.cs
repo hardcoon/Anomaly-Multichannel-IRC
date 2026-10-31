@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Net.WebSockets;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -116,7 +117,7 @@ internal sealed class IrcSession : IAsyncDisposable
 		{
 			channels[channel.Name] = new ChannelRuntime(channel);
 		}
-		DiagnosticLog.Write("session_created", $"server={profile.Address}:{profile.Port} tls={profile.UseTls} channels={string.Join(',', profile.Channels.Select((ChannelProfile value) => value.Name))} requested_nick={profile.Nick} failover_enabled={settings.FailoverEnabled} server_sequence={string.Join(',', serverSequence)}");
+		DiagnosticLog.Write("session_created", $"server={profile.Address}:{profile.Port} transport={profile.Transport} tls={profile.UseTls} channels={string.Join(',', profile.Channels.Select((ChannelProfile value) => value.Name))} requested_nick={profile.Nick} failover_enabled={settings.FailoverEnabled} server_sequence={string.Join(',', serverSequence)}");
 	}
 
 	public void Start()
@@ -600,60 +601,13 @@ internal sealed class IrcSession : IAsyncDisposable
 		}
 		activeServerAddress = serverAddress;
 		await EmitStateAsync("connecting", $"{serverAddress}:{profile.Port}");
-		connectionStage = "tcp_connect";
-		Stopwatch tcpTimer = Stopwatch.StartNew();
-		DiagnosticLog.Write("tcp_connect_start", $"server={serverAddress}:{profile.Port} timeout_seconds={settings.ConnectTimeout.TotalSeconds:0}");
-		using TcpClient tcp = new TcpClient
-		{
-			NoDelay = true,
-			SendTimeout = 10000,
-			ReceiveTimeout = 0
-		};
-		Task connectTask = tcp.ConnectAsync(serverAddress, profile.Port);
-		if (await Task.WhenAny(connectTask, Task.Delay(settings.ConnectTimeout, cancellationToken)) != connectTask)
-		{
-			cancellationToken.ThrowIfCancellationRequested();
-			throw new TimeoutException("Connection timed out.");
-		}
-		await connectTask;
-		tcpTimer.Stop();
-		DiagnosticLog.Write("tcp_connected", $"server={serverAddress}:{profile.Port} remote={tcp.Client.RemoteEndPoint} address_family={tcp.Client.AddressFamily} elapsed_ms={tcpTimer.ElapsedMilliseconds}");
-		Stream transport = tcp.GetStream();
 		if (!profile.UseTls)
 		{
 			await emit(new string[3] { "WARNING", "plaintext", "IRC connection is not protected by TLS." });
 		}
-		else
-		{
-			connectionStage = "tls_handshake";
-			await EmitStateAsync("tls", "Validating server certificate.");
-			SslStream ssl = new SslStream(transport, leaveInnerStreamOpen: false);
-			SslClientAuthenticationOptions sslClientAuthenticationOptions = new SslClientAuthenticationOptions
-			{
-				TargetHost = serverAddress,
-				EnabledSslProtocols = (SslProtocols.Tls12 | SslProtocols.Tls13),
-				CertificateRevocationCheckMode = X509RevocationMode.Online
-			};
-			DiagnosticLog.Write("tls_handshake_start", $"target={serverAddress} protocols=Tls12,Tls13 revocation=Online timeout_seconds={settings.ConnectTimeout.TotalSeconds:0}");
-			Stopwatch tlsTimer = Stopwatch.StartNew();
-			using CancellationTokenSource tlsTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-			tlsTimeout.CancelAfter(settings.ConnectTimeout);
-			try
-			{
-				await ssl.AuthenticateAsClientAsync(sslClientAuthenticationOptions, tlsTimeout.Token);
-			}
-			catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && tlsTimeout.IsCancellationRequested)
-			{
-				throw new TimeoutException("TLS handshake timed out.");
-			}
-			if (!ssl.IsAuthenticated || !ssl.IsEncrypted)
-			{
-				throw new AuthenticationException("TLS authentication did not complete.");
-			}
-			tlsTimer.Stop();
-			DiagnosticLog.Write("tls_ready", $"protocol={ssl.SslProtocol} cipher={ssl.NegotiatedCipherSuite} elapsed_ms={tlsTimer.ElapsedMilliseconds} certificate_subject={ssl.RemoteCertificate?.Subject ?? "none"} certificate_expires={ssl.RemoteCertificate?.GetExpirationDateString() ?? "none"}");
-			transport = ssl;
-		}
+		using IrcConnection connection = await IrcConnection.OpenAsync(profile, serverAddress,
+			settings.ConnectTimeout, cancellationToken, stage => connectionStage = stage, EmitStateAsync);
+		Stream transport = connection.Stream;
 		Encoding encoding = profile.CreateEncoding();
 		using StreamReader reader = new StreamReader(transport, encoding, detectEncodingFromByteOrderMarks: false, 4096, leaveOpen: true);
 		await using StreamWriter sessionWriter = new StreamWriter(transport, encoding, 4096, leaveOpen: true)
@@ -1967,6 +1921,13 @@ internal sealed class IrcSession : IAsyncDisposable
 				return (Code: "tls_failed", IsTransient: false);
 			}
 		}
+		if (stage == "websocket_handshake")
+		{
+			if (ContainsException<AuthenticationException>(error)) return ("tls_failed", false);
+			if (!ContainsException<SocketException>(error) && !ContainsException<IOException>(error))
+				return ("websocket_failed", true);
+		}
+		if (error is WebSocketException) return ("connection_interrupted", true);
 		if (ContainsException<SocketException>(error))
 		{
 			return (Code: "network_failed", IsTransient: true);

@@ -47,13 +47,15 @@ gamedata/configs/pf_irc_chat_registration.ini
 
 ```ini
 [profiles]
-primary = hybridirc
-backup = hybridirc
+main-1 = hybridirc
+main-2 = hybridirc
+main-3-wss = hybridirc
 ```
 
 Слева — ID существующего профиля, справа — имя набора правил регистрации.
-Для `[profile_primary_default]` ID равен `primary`, для
-`[profile_backup_default]` — `backup`. Несколько профилей могут использовать
+Для `[profile_main-1_default]` ID равен `main-1`, для
+`[profile_main-2_default]` — `main-2`, для `[profile_main-3-wss_default]` —
+`main-3-wss`. Несколько профилей могут использовать
 один набор правил. Для нового пользовательского профиля добавьте его ID
 в эту секцию; без привязки регистрация для него отключена.
 
@@ -203,8 +205,9 @@ url = https://webchat.hybridirc.com/
 
    ```ini
    [profiles]
-   primary = hybridirc
-   backup = hybridirc
+   main-1 = hybridirc
+   main-2 = hybridirc
+   main-3-wss = hybridirc
    custom = custom_network
    ```
 
