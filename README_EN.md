@@ -8,22 +8,19 @@ bridge is provided as `bin/pf_irc_bridge.exe`.
 
 ## Addon variants
 
-- [Standard version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.6), branch `main`: a separate `.log` for each channel and private conversation.
-- [SQLite](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.6-sqlite), branch `sqlite-history`: history in SQLite databases inside `appdata`. The library is included; no separate SQLite installation is needed.
+- [Standard version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.7), branch `main`: a separate `.log` for each channel and private conversation.
+- [SQLite](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.7-sqlite), branch `sqlite-history`: history in SQLite databases inside `appdata`. The library is included; no separate SQLite installation is needed.
 
 Both variants provide the same chat features; history storage differs. Install
 one variant. History is not transferred between variants automatically.
 
-The branches contain `0.2.7-dev` development with TCP/WSS and three profiles.
-The `0.2.6` and `0.2.6-sqlite` release archives contain the previous version.
-
 ## Diagnostics for players
 
-[Download Game chat diagnostics 1.0.3](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.6/Game-Chat-Diagnostics-1.0.3.zip).
+[Download Game chat diagnostics 1.0.3](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.7/Game-Chat-Diagnostics-1.0.3.zip).
 This optional standalone utility is primarily for players who cannot connect
 to the chat. It supports both the standard and SQLite addon versions, checks
 connectivity, looks for potential network restrictions and saves a TXT report
-with recommendations. [Quick start](tools/irc_diagnostics/README_EN.md).
+with recommendations. [Quick start](https://github.com/hardcoon/Anomaly-Multichannel-IRC/blob/v0.2.7/tools/irc_diagnostics/README_EN.md).
 
 ## Documentation
 
@@ -106,7 +103,7 @@ saved password.
 
 All default profiles can be deleted (`deletable = true`). A deleted default
 profile does not return after an ordinary restart, but remains defined in
-`gamedata/configs/pf_irc_chat_profiles.ltx`. The “Restore profiles” button adds
+`gamedata/configs/pf_irc_chat_profiles.ltx`. The “Reset settings” button in chat settings adds
 all default profiles from that file again, including previously deleted ones,
 without modifying user-created profiles. Setting `deletable = false` in a
 profile section prevents deletion of both the profile and its channels.

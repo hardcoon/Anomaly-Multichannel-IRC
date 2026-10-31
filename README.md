@@ -8,22 +8,19 @@
 
 ## Варианты аддона
 
-- [Обычная версия](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.6), ветка `main`: отдельный `.log` для каждого канала и личного диалога.
-- [SQLite](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.6-sqlite), ветка `sqlite-history`: история в базах SQLite внутри `appdata`. Библиотека входит в комплект, устанавливать SQLite отдельно не нужно.
+- [Обычная версия](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.7), ветка `main`: отдельный `.log` для каждого канала и личного диалога.
+- [SQLite](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.7-sqlite), ветка `sqlite-history`: история в базах SQLite внутри `appdata`. Библиотека входит в комплект, устанавливать SQLite отдельно не нужно.
 
 Функции чата одинаковые; различается хранение истории. Устанавливайте один
 вариант. История между вариантами автоматически не переносится.
 
-Ветки содержат разработку `0.2.7-dev` с TCP/WSS и тремя профилями.
-Архивы релизов `0.2.6` и `0.2.6-sqlite` содержат предыдущую версию.
-
 ## Диагностика для игроков
 
-[Скачать диагностику игрового чата 1.0.3](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.6/Game-Chat-Diagnostics-1.0.3.zip).
+[Скачать диагностику игрового чата 1.0.3](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.7/Game-Chat-Diagnostics-1.0.3.zip).
 Это отдельная необязательная утилита прежде всего для игроков, у которых
 не получается подключиться к чату. Подходит для обычной и SQLite-версии:
 проверяет соединение, ищет возможные сетевые ограничения и сохраняет TXT-отчёт
-с рекомендациями. [Краткая инструкция запуска](tools/irc_diagnostics/README_RU.md).
+с рекомендациями. [Краткая инструкция запуска](https://github.com/hardcoon/Anomaly-Multichannel-IRC/blob/v0.2.7/tools/irc_diagnostics/README_RU.md).
 
 ## Документация
 
@@ -105,7 +102,7 @@ MT-движок нужен для используемых аддоном рас
 
 Все профили по умолчанию удаляемые (`deletable = true`). Удалённый стандартный
 профиль не возвращается после обычного перезапуска, однако остаётся описанным в
-`gamedata/configs/pf_irc_chat_profiles.ltx`. Кнопка «Восстановить профили»
+`gamedata/configs/pf_irc_chat_profiles.ltx`. Кнопка «Сбросить настройки» в настройках чата
 заново добавляет из этого файла все стандартные профили, включая ранее
 удалённые, не затрагивая пользовательские профили. Значение
 `deletable = false` в секции профиля запрещает удаление самого профиля и его
