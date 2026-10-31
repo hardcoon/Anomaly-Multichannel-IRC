@@ -7,7 +7,8 @@ end
 GetARGB = function(a,r,g,b) return r*65536+g*256+b end
 pf_irc_text_codec = load_module("pf_irc_text_codec")
 local profile = { address="irc.fixture.test", port=6697, tls=true, encoding="utf-8" }
-pf_irc_chat_config = { get_active_profile=function() return profile,"primary" end }
+local profile_name = "main-1"
+pf_irc_chat_config = { get_active_profile=function() return profile,profile_name end }
 getFS = function() return { update_path=function(_,alias,path)
     assert(alias=="$game_config$") return addon .. "/gamedata/configs/" .. path
 end } end
@@ -18,12 +19,18 @@ pf_irc_chat_registration = load_module("pf_irc_chat_registration")
 local registration=pf_irc_chat_registration
 assert(registration.options().enabled and registration.options().delay==60)
 assert(registration.options().web_enabled and registration.options().url=="https://webchat.hybridirc.com/")
+for _, name in ipairs({"main-1", "main-2", "main-3-wss"}) do
+    profile_name = name
+    assert(registration.options().enabled and registration.options().service == "NickServ",
+        "registration mapping missing for " .. name)
+end
+profile_name = "main-1"
 registration.open("Explorer")
 assert(starts==0 and registration.is_open(), "opening registration contacted the server before Check")
 registration.check("Explorer")
 assert(writes[1][1]=="REGISTRATION_CHECK" and #writes[1]==7)
 assert(writes[1][3]==profile.address and writes[1][4]=="6697" and writes[1][5]=="true", "duplicated/hardcoded server settings")
-registration.handle_event({"REGISTRATION_STATE","active","primary","details","Explorer","true","true","60","60","","true","reg_nickname_available","1"})
+registration.handle_event({"REGISTRATION_STATE","active","main-1","details","Explorer","true","true","60","60","","true","reg_nickname_available","1"})
 
 local function widget()
     local value={shown=true,enabled=true,text="",checked=false}
@@ -84,20 +91,20 @@ editor:set_text("login_password",password_example)
 assert(editor.fields.login_password.secret and not editor.fields.login_password.revealed)
 assert(not editor.fields.login_password.display:GetText():find(password_example,1,true), "sign-in password masking changed")
 editor:set_text("login_password","")
-registration.handle_event({"REGISTRATION_STATE","active","primary","details","Explorer","true","true","0","60","","true","reg_nickname_available","2"})
+registration.handle_event({"REGISTRATION_STATE","active","main-1","details","Explorer","true","true","0","60","","true","reg_nickname_available","2"})
 view:pulse()
 assert(view.email_enabled and view.paste_email:IsEnabled() and view.next_button:IsEnabled())
 assert(editor:insert_from_click("reg_email","player@example.com"))
 assert(editor:get_text("reg_email")=="player@example.com")
-registration.handle_event({"REGISTRATION_STATE","active","primary","details","Explorer","true","true","20","60","","true","reg_wait_required","3"})
+registration.handle_event({"REGISTRATION_STATE","active","main-1","details","Explorer","true","true","20","60","","true","reg_wait_required","3"})
 view:pulse()
 assert(not editor:is_active() and editor:get_text("reg_email")=="player@example.com", "re-lock lost email draft or kept keyboard capture")
-registration.handle_event({"REGISTRATION_STATE","active","primary","nickname","Explorer","true","true","19","60","","true","reg_nickname_available","4"})
+registration.handle_event({"REGISTRATION_STATE","active","main-1","nickname","Explorer","true","true","19","60","","true","reg_nickname_available","4"})
 view:pulse()
 editor:set_text("reg_nick","EditedDraft")
 editor.fields.reg_nick.user_revision=1
 view:pulse()
-registration.handle_event({"REGISTRATION_STATE","active","primary","nickname","Explorer","true","true","18","60","","true","reg_nickname_available","5"})
+registration.handle_event({"REGISTRATION_STATE","active","main-1","nickname","Explorer","true","true","18","60","","true","reg_nickname_available","5"})
 view:pulse()
 assert(editor:get_text("reg_nick")=="EditedDraft", "timer overwrote nickname draft")
 assert(not view.next_button:IsEnabled(), "changed nickname inherited old availability")
@@ -106,7 +113,7 @@ view:close()
 assert(not registration.is_open() and not view:is_shown() and owner.login:IsEnabled())
 assert(owner.credential_due and owner.credential_due>0, "closing wizard lost pending saved-login lookup")
 registration.open("Explorer") view:pulse()
-registration.handle_event({"REGISTRATION_STATE","active","primary","confirmation","Explorer","true","true","0","60","player@example.com","false","reg_email_sent","6"})
+registration.handle_event({"REGISTRATION_STATE","active","main-1","confirmation","Explorer","true","true","0","60","player@example.com","false","reg_email_sent","6"})
 view:pulse()
 assert(view.page==3 and editor:get_text("reg_password")=="")
 local full_command="/msg NickServ VERIFY REGISTER Explorer LONG_VERIFICATION_EXAMPLE_TOKEN_1234567890"
@@ -118,7 +125,7 @@ assert(#writes[#writes]==2 and writes[#writes][1]=="REGISTRATION_CONFIRM" and wr
 registration.confirm("  " .. full_command .. "  ")
 assert(#writes[#writes]==2 and writes[#writes][2]==full_command, "trimming leaked its replacement count into IPC")
 assert(browser_calls==1, "ordinary registration opened a browser")
-registration.handle_event({"REGISTRATION_STATE","active","primary","confirmation","Explorer","true","true","0","60","player@example.com","false","reg_reply_unrecognized","7","Example service rejection"})
+registration.handle_event({"REGISTRATION_STATE","active","main-1","confirmation","Explorer","true","true","0","60","player@example.com","false","reg_reply_unrecognized","7","Example service rejection"})
 view:pulse()
 assert(view.status:GetText():find("Example service rejection",1,true), "unknown service reply was hidden behind timeout")
 print("PASS registration UI: active-profile server reuse; no connection before Check; locked email typing/focus/Paste; configurable timer; draft preservation; modal isolation; command confirmation and fallback link")

@@ -191,14 +191,15 @@ The bundled default profile file is:
 gamedata/configs/pf_irc_chat_profiles.ltx
 ```
 
-Sections `[channels_primary_default]` and `[channels_backup_default]` contain
-the channels for the two bundled HybridIRC connections. To provide the same
-channel in both profiles, add the same block to both sections.
+Sections `[channels_main-1_default]`, `[channels_main-2_default]` and
+`[channels_main-3-wss_default]` contain the channels for the three bundled
+HybridIRC connections. Add a channel to all three sections to make it available
+in every profile.
 
 Example section containing one channel:
 
 ```ini
-[channels_primary_default]
+[channels_main-1_default]
 count = 1
 channel_1 = #anomaly-my-community
 key_1 = MY_CHANNEL_KEY
@@ -210,7 +211,7 @@ store_history_1 = false
 Example of adding a third channel after two existing channels:
 
 ```ini
-[channels_primary_default]
+[channels_main-1_default]
 count = 3
 
 channel_1 = #anomaly-main-cis
@@ -240,14 +241,14 @@ Configuration rules:
   `required_modes_N`, and `store_history_N` entries using the same index;
 - write only the mode letters in `required_modes_N`, without `+`;
 - never store the NickServ password in this file;
-- update both sections when `primary` and `backup` should join the same
+- update all three sections when the three profiles should join the same
   channels.
 
 `store_history_N = true` enables the local log for that channel; `false` keeps
 only the bounded in-memory window for the current game session. All manually added channels, including temporary channels, save history by
 default. Re-adding a temporary channel restores its history, which can be
-cleared manually. When `primary` and `backup` are fallback connections to
-the same network, set `history_namespace = hybridirc` in both
+cleared manually. When `main-1`, `main-2` and `main-3-wss` are fallback connections to
+the same network, set `history_namespace = hybridirc` in all three
 `[profile_*_default]` sections so they share one channel log. The global
 `history_window_messages` (50–1000) and `store_private_history` settings live
 under `[general_default]`. See [Local history](../README_EN.md#local-history)

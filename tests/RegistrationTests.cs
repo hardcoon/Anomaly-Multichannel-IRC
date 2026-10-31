@@ -12,7 +12,10 @@ internal static class RegistrationTests
     public static async Task Main(string[] args)
     {
         var root = Path.GetFullPath(args[0]);
-        var rules = RegistrationRules.Load(Path.Combine(root, "gamedata/configs/pf_irc_chat_runtime.ltx"), "primary");
+        string runtimePath = Path.Combine(root, "gamedata/configs/pf_irc_chat_runtime.ltx");
+        var rules = RegistrationRules.Load(runtimePath, "main-1");
+        foreach (string name in new[] { "main-1", "main-2", "main-3-wss" })
+            Check(RegistrationRules.Load(runtimePath, name).Service == "NickServ", "Shipped registration mapping: " + name);
         Check(rules.ConnectionDelay == 60 && rules.NicknameDelay == 0, "Shipped waiting policy");
         bool unknownRejected = false;
         try { RegistrationRules.Load(Path.Combine(root, "gamedata/configs/pf_irc_chat_runtime.ltx"), "unknown"); }
@@ -21,7 +24,7 @@ internal static class RegistrationTests
         var profile = new ConnectionProfile("irc.example.test", 6697, true, "utf-8", "Explorer", Array.Empty<ChannelProfile>(), Guid.NewGuid());
         long now = 0;
         var sent = new List<string>(); var events = new List<string[]>();
-        await using var session = new RegistrationSession(profile, "primary", rules,
+        await using var session = new RegistrationSession(profile, "main-1", rules,
             fields => { events.Add(fields); return Task.CompletedTask; }, () => now,
             line => { sent.Add(line); return Task.CompletedTask; });
         Task Receive(string body) => session.ReceiveAsync(body);

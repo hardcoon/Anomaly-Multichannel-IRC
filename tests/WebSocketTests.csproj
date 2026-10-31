@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net6.0-windows</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <StartupObject>PfIrcBridge.Tests.WebSocketTests</StartupObject><Nullable>annotations</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../tools/pf_irc_bridge/PfIrcBridge/*.cs" />
+    <Compile Include="WebSocketTests.cs" />
+  </ItemGroup>
+</Project>

@@ -1198,6 +1198,14 @@ local function profile_validation(profile, require_nick)
     local nick = trim(profile.nick)
     local port = tonumber(profile.port)
     local encoding = trim(profile.encoding):lower()
+    local transport = trim(profile.transport):lower()
+    if transport == "" then transport = "tcp" end
+    if transport ~= "tcp" and transport ~= "wss" then return false, "transport_invalid" end
+    local path = trim(profile.websocket_path)
+    if path == "" then path = "/" end
+    if #path > 1024 or path:sub(1, 1) ~= "/" or path:find("[%s%c%?#\\;=]") then
+        return false, "websocket_path_invalid"
+    end
     if address == "" or #address > 253 or address:find("%s") or address:find("[;=\r\n]") then
         return false, "address_invalid"
     end
@@ -1237,6 +1245,10 @@ local function same_server_profile(left, right)
     return trim(left.address):lower() == trim(right.address):lower() and
         tonumber(left.port) == tonumber(right.port) and
         (left.tls == true) == (right.tls == true) and
+        (trim(left.transport):lower() ~= "wss") == (trim(right.transport):lower() ~= "wss") and
+        (trim(left.transport):lower() ~= "wss" or
+            (trim(left.websocket_path) ~= "" and trim(left.websocket_path) or "/") ==
+            (trim(right.websocket_path) ~= "" and trim(right.websocket_path) or "/")) and
         trim(left.encoding):lower() == trim(right.encoding):lower() and
         trim(left.nick) == trim(right.nick)
 end
@@ -1298,6 +1310,10 @@ local function connect_current_profile()
         connect_fields[#connect_fields + 1] = channel.key
         connect_fields[#connect_fields + 1] = tostring(channel.require_registered_channel == true)
         connect_fields[#connect_fields + 1] = channel.required_modes
+    end
+    if profile.transport == "wss" then
+        connect_fields[#connect_fields + 1] = "wss"
+        connect_fields[#connect_fields + 1] = profile.websocket_path or "/"
     end
     local scope = tostring(profile.address):lower() .. ":" .. tostring(profile.port) .. ":" .. profile.nick
     if not registration_login_pending then

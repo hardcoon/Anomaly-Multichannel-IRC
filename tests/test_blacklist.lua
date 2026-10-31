@@ -81,6 +81,7 @@ end
 for _,name in ipairs({"__init","Restore"}) do method("pf_irc_blacklist_row",name) end
 for _,name in ipairs({"RefreshBlacklist","UnmuteBlacklistEntry","SetSettingsWindows",
     "ShowSettingsPage","ShowBlacklistSettingsTab"}) do method("pf_irc_chat_tab",name) end
+env.pf_irc_chat_tab.RefreshTransportSettings=function() end -- Profile-only controls are covered by test_wss_config.lua.
 local xml = {
     InitWindow=function() end, InitFrameLine=function() return window() end,
     InitTextWnd=function() return window() end,

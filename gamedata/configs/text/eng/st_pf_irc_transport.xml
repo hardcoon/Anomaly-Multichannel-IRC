@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<string_table>
+    <string id="pf_irc_transport"><text>Connection</text></string>
+    <string id="pf_irc_transport_hint"><text>Click to select TCP or WSS. WSS always uses TLS. Set the server address and port separately.</text></string>
+    <string id="pf_irc_websocket_path"><text>WSS path</text></string>
+    <string id="pf_irc_status_websocket"><text>Connecting to WSS</text></string>
+    <string id="pf_irc_error_transport"><text>Select TCP or WSS as the connection type.</text></string>
+    <string id="pf_irc_error_websocket_path"><text>The WSS path must start with / and contain no spaces, query or fragment.</text></string>
+    <string id="pf_irc_error_websocket"><text>Could not establish the WebSocket connection. Check the WSS address, port and path.</text></string>
+</string_table>

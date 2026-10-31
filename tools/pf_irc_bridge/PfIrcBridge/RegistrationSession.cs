@@ -23,7 +23,7 @@ internal sealed class RegistrationSession : IAsyncDisposable
     private readonly Func<string, Task>? testSend;
     private readonly CancellationTokenSource stop = new();
     private readonly SemaphoreSlim gate = new(1, 1), sendGate = new(1, 1);
-    private TcpClient? client;
+    private IrcConnection? connection;
     private StreamWriter? writer;
     private Task? run, ticker;
     private long connectedAt, nickAt, extraWaitUntil, deadline;
@@ -44,7 +44,8 @@ internal sealed class RegistrationSession : IAsyncDisposable
 
     public bool Matches(ConnectionProfile profile, string name) => !disposed && ProfileName == name &&
         Profile.Address.Equals(profile.Address, StringComparison.OrdinalIgnoreCase) && Profile.Port == profile.Port &&
-        Profile.UseTls == profile.UseTls && Profile.EncodingName == profile.EncodingName;
+        Profile.UseTls == profile.UseTls && Profile.EncodingName == profile.EncodingName &&
+        Profile.Transport == profile.Transport && (!Profile.IsWebSocket || Profile.WebSocketPath == profile.WebSocketPath);
 
     public int Remaining => !connected ? rules.ConnectionDelay : (int)Math.Max(0,
         Math.Ceiling((Math.Max(Math.Max(connectedAt + rules.ConnectionDelay * 1000L,
@@ -156,7 +157,8 @@ internal sealed class RegistrationSession : IAsyncDisposable
     public SaslCredentials Credentials(ConnectionProfile target)
     {
         if (!confirmed || password.Length == 0 || !Profile.Address.Equals(target.Address, StringComparison.OrdinalIgnoreCase) ||
-            Profile.Port != target.Port || Profile.UseTls != target.UseTls || !nick.Equals(target.Nick, StringComparison.OrdinalIgnoreCase))
+            Profile.Port != target.Port || Profile.UseTls != target.UseTls || Profile.Transport != target.Transport ||
+            (Profile.IsWebSocket && Profile.WebSocketPath != target.WebSocketPath) || !nick.Equals(target.Nick, StringComparison.OrdinalIgnoreCase))
             throw new PermanentIrcException("reg_not_confirmed", "The account registration is not confirmed for this profile.");
         return new SaslCredentials(nick, password, remember);
     }
@@ -202,15 +204,9 @@ internal sealed class RegistrationSession : IAsyncDisposable
     {
         try
         {
-            client?.Dispose(); client = new TcpClient();
-            await client.ConnectAsync(Profile.Address, Profile.Port).WaitAsync(TimeSpan.FromSeconds(15), stop.Token);
-            System.IO.Stream stream = client.GetStream();
-            if (Profile.UseTls)
-            {
-                var tls = new SslStream(stream, false);
-                await tls.AuthenticateAsClientAsync(Profile.Address).WaitAsync(TimeSpan.FromSeconds(15), stop.Token);
-                stream = tls;
-            }
+            connection?.Dispose();
+            connection = await IrcConnection.OpenAsync(Profile, Profile.Address, TimeSpan.FromSeconds(15), stop.Token);
+            System.IO.Stream stream = connection.Stream;
             using (stream)
             using (var reader = new StreamReader(stream, Profile.CreateEncoding(), false, 4096, true))
             using (writer = new StreamWriter(stream, Profile.CreateEncoding(), 4096, true) { NewLine = "\r\n", AutoFlush = true })
@@ -340,7 +336,7 @@ internal sealed class RegistrationSession : IAsyncDisposable
             if (deadline > 0 && clock() >= deadline && (operation.Length > 0 || !connected && run?.IsCompleted == false))
             {
                 string previous = operation; operation = ""; deadline = 0;
-                if (!connected) client?.Dispose();
+                if (!connected) connection?.Dispose();
                 phase = submitted ? "confirmation" : phase == "details" ? "details" : "nickname";
                 status = operationReplies > 0 ? "reg_reply_unrecognized" : previous == "register" ? "reg_registration_unknown" : "reg_reply_timeout";
                 DiagnosticLog.Write("registration_timeout", $"operation={previous} replies={operationReplies} recognized=false");
@@ -362,7 +358,7 @@ internal sealed class RegistrationSession : IAsyncDisposable
         if (disposed) return;
         disposed = true;
         if (connected && writer != null) { try { await SendAsync("QUIT :Registration client closed"); } catch { } }
-        stop.Cancel(); client?.Dispose();
+        stop.Cancel(); connection?.Dispose();
         try { if (run != null) await run; if (ticker != null) await ticker; } catch (OperationCanceledException) { }
         password = ""; email = ""; verificationCode = ""; lastReply = "";
     }

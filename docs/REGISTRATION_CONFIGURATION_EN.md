@@ -47,13 +47,15 @@ server has already accepted its creation.
 
 ```ini
 [profiles]
-primary = hybridirc
-backup = hybridirc
+main-1 = hybridirc
+main-2 = hybridirc
+main-3-wss = hybridirc
 ```
 
 The left side is an existing profile ID; the right side names its registration
-rule set. `[profile_primary_default]` has ID `primary`, and
-`[profile_backup_default]` has ID `backup`. Multiple profiles can share one
+rule set. `[profile_main-1_default]` has ID `main-1`, and
+`[profile_main-2_default]` has ID `main-2`, and `[profile_main-3-wss_default]`
+has ID `main-3-wss`. Multiple profiles can share one
 rule set. Add a mapping for each new player-created profile; registration is
 disabled for unmapped profiles.
 
@@ -203,8 +205,9 @@ the new window or its fallback link. Use this INI instead.
 
    ```ini
    [profiles]
-   primary = hybridirc
-   backup = hybridirc
+   main-1 = hybridirc
+   main-2 = hybridirc
+   main-3-wss = hybridirc
    custom = custom_network
    ```
 

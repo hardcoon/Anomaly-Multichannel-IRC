@@ -14,6 +14,9 @@ bridge is provided as `bin/pf_irc_bridge.exe`.
 Both variants provide the same chat features; history storage differs. Install
 one variant. History is not transferred between variants automatically.
 
+The branches contain `0.2.7-dev` development with TCP/WSS and three profiles.
+The `0.2.6` and `0.2.6-sqlite` release archives contain the previous version.
+
 ## Diagnostics for players
 
 [Download Game chat diagnostics 1.0.3](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.6/Game-Chat-Diagnostics-1.0.3.zip).
@@ -27,6 +30,7 @@ with recommendations. [Quick start](tools/irc_diagnostics/README_EN.md).
 - [Registration window and INI settings for modders](docs/REGISTRATION_CONFIGURATION_EN.md).
 - [Optional password sign-in and password storage](docs/PASSWORD_LOGIN_EN.md).
 - [Configuration reference and PDA tab customization](docs/CONFIGURATION_EN.md).
+- [WSS connection, WebSocket paths and fallback profiles](docs/CONFIGURATION_EN.md#secure-websocket-wss).
 - [Registering a HybridIRC account](docs/HYBRIDIRC_ACCOUNT_REGISTRATION_EN.md).
 - [Creating a protected channel and adding it to the addon](docs/HYBRIDIRC_SETUP_EN.md).
 
@@ -88,10 +92,15 @@ Modded Exes is a mandatory part of the environment.
    one or more channels belonging to that profile on the “Channels” page.
 4. Save the profile, enter a nickname, and press “Authorize”.
 
-The addon includes two default profiles: `primary` for
-`nexus.hybridirc.com` and `backup` for `irc.hybridirc.com`. Each profile stores
+The addon includes three default profiles: `main-1` uses
+`nexus.hybridirc.com:6697` over TCP/TLS; `main-2` uses `irc.hybridirc.com:6697`
+over TCP/TLS; `main-3-wss` uses `irc.hybridirc.com:7002/` over WSS. Each profile stores
 the shared `#anomaly-main-cis` and `#anomaly-main-en` channels, their keys, and
-their required modes independently. The chat server connection starts on
+their required modes independently. To use the WSS fallback, select
+`main-3-wss` on the Profile settings page and save. Modpacks can use
+`transport = tcp` or `wss` and `websocket_path = /` for WSS. The server
+defines the path; an empty field means `/`. Set the host and port separately.
+The chat server connection starts on
 manual or automatic sign-in. The local bridge may start earlier to look up a
 saved password.
 
@@ -162,16 +171,16 @@ History settings are intentionally LTX-only and are not exposed in the PDA:
 history_window_messages = 150 ; accepted range: 50–1000
 store_private_history = true
 
-[profile_primary_default]
+[profile_main-1_default]
 history_namespace = hybridirc
 
-[channels_primary_default]
+[channels_main-1_default]
 store_history_1 = true
 store_history_2 = true
 ```
 
 Profiles for the same IRC service can share a `history_namespace`; the bundled
-`primary` and `backup` profiles therefore use the same HybridIRC logs. A new
+`main-1`, `main-2` and `main-3-wss` profiles therefore use the same HybridIRC logs. A new
 profile defaults to a namespace matching its profile name. New and temporary
 channels do not store history by default. Disabling storage removes an
 unreferenced channel log, while disabling `store_private_history` removes all

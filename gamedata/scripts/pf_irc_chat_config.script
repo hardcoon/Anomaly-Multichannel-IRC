@@ -122,7 +122,7 @@ local function write_atomic(path, content)
     return false, "replace_failed"
 end
 
-local PROFILE_FIELDS = { "address", "port", "tls", "encoding", "nick", "history_namespace" }
+local PROFILE_FIELDS = { "address", "port", "tls", "encoding", "nick", "history_namespace", "transport", "websocket_path" }
 
 local function copy_channel(source)
     source = source or {}
@@ -159,6 +159,11 @@ local function copy_profile(source, default_name)
     end
     result.port = tonumber(result.port) or 0
     result.tls = bool_value(result.tls, true)
+    result.transport = trim(result.transport):lower()
+    if result.transport == "" then result.transport = "tcp" end
+    result.websocket_path = trim(result.websocket_path)
+    if result.websocket_path == "" then result.websocket_path = "/" end
+    if result.transport == "wss" then result.tls = true end
     result.history_namespace = trim(result.history_namespace):lower()
     if result.history_namespace == "" then result.history_namespace = trim(default_name):lower() end
     result.deletable = bool_value(source.deletable, true)
@@ -438,7 +443,7 @@ function load_settings(force)
     local rewrite = false
     settings, rewrite = merge_user_settings(settings, user)
     if not settings.profiles[settings.active_profile] then
-        settings.active_profile = settings.profiles.primary and "primary" or next(settings.profiles) or "primary"
+        settings.active_profile = settings.profiles["main-1"] and "main-1" or next(settings.profiles) or "main-1"
     end
     settings_cache = settings
     if not user or rewrite then write_atomic(profiles_path, serialize_settings(settings)) end
@@ -527,10 +532,10 @@ function list_profiles()
     local settings = load_settings()
     local result = {}
     if settings then for name in pairs(settings.profiles) do table.insert(result, name) end end
-    local preferred_order = { primary = 1, backup = 2 }
+    local preferred_order = { ["main-1"] = 1, ["main-2"] = 2, ["main-3-wss"] = 3 }
     table.sort(result, function(left, right)
-        local left_rank = preferred_order[left] or 3
-        local right_rank = preferred_order[right] or 3
+        local left_rank = preferred_order[left] or 4
+        local right_rank = preferred_order[right] or 4
         if left_rank ~= right_rank then return left_rank < right_rank end
         return left < right
     end)
@@ -566,7 +571,7 @@ function delete_profile(name)
         local names = {}
         for profile_name in pairs(settings.profiles) do table.insert(names, profile_name) end
         table.sort(names)
-        settings.active_profile = settings.profiles.primary and "primary" or names[1]
+        settings.active_profile = settings.profiles["main-1"] and "main-1" or names[1]
     end
     if not settings.active_profile then return false, "profile_last" end
     local ok, save_error = save_settings(settings)
@@ -752,6 +757,11 @@ function save_profile(name, values, make_active, notification_values)
     local existing_profile = settings.profiles[name]
     local source = {}
     for key, value in pairs(values or {}) do source[key] = value end
+    if existing_profile then
+        for _, key in ipairs({ "transport", "websocket_path" }) do
+            if source[key] == nil then source[key] = existing_profile[key] end
+        end
+    end
     if existing_profile and trim(source.history_namespace) == "" then
         source.history_namespace = existing_profile.history_namespace
     end
