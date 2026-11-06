@@ -215,7 +215,11 @@ internal static class WebSocketTests
         try
         {
             var profile = new ConnectionProfile("localhost", port, true, "utf-8", "Tester", Array.Empty<ChannelProfile>(), Guid.NewGuid(), "wss");
-            await Rejected<WebSocketException>(async () => { using var connection = await IrcConnection.OpenAsync(profile, "localhost", TimeSpan.FromSeconds(5), deadline.Token); }, "Untrusted WSS certificate accepted");
+            bool rejected = false;
+            try { using var connection = await IrcConnection.OpenAsync(profile, "localhost", TimeSpan.FromSeconds(5), deadline.Token); }
+            catch (AuthenticationException) { rejected = true; }
+            catch (IOException) { rejected = true; } // Schannel can close an untrusted handshake with EOF.
+            Check(rejected, "Untrusted WSS TLS connection accepted");
         }
         finally { listener.Stop(); await server; }
     }

@@ -8,7 +8,7 @@ GetARGB = function(a,r,g,b) return r*65536+g*256+b end
 pf_irc_text_codec = load_module("pf_irc_text_codec")
 local profile = { address="irc.fixture.test", port=6697, tls=true, encoding="utf-8" }
 local profile_name = "main-1"
-pf_irc_chat_config = { get_active_profile=function() return profile,profile_name end }
+pf_irc_chat_config = { get_active_profile=function() return profile,profile_name end, get_network_settings=function() return {use_ipv6=false} end }
 getFS = function() return { update_path=function(_,alias,path)
     assert(alias=="$game_config$") return addon .. "/gamedata/configs/" .. path
 end } end
@@ -28,7 +28,7 @@ profile_name = "main-1"
 registration.open("Explorer")
 assert(starts==0 and registration.is_open(), "opening registration contacted the server before Check")
 registration.check("Explorer")
-assert(writes[1][1]=="REGISTRATION_CHECK" and #writes[1]==7)
+assert(writes[1][1]=="REGISTRATION_CHECK" and #writes[1]==10 and writes[1][10]=="false")
 assert(writes[1][3]==profile.address and writes[1][4]=="6697" and writes[1][5]=="true", "duplicated/hardcoded server settings")
 registration.handle_event({"REGISTRATION_STATE","active","main-1","details","Explorer","true","true","60","60","","true","reg_nickname_available","1"})
 

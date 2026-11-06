@@ -807,6 +807,7 @@ function pf_irc_chat_tab:__init() super()
     self.port = xml:InitStatic("settings:port", self.settings)
     self.tls = xml:InitCheck("settings:tls", self.settings)
     self.transport_button = xml:Init3tButton("settings:transport", self.settings)
+    self.ip_mode_button = xml:Init3tButton("settings:ip_mode", self.settings)
     self.websocket_path = xml:InitStatic("settings:websocket_path", self.settings)
     self.websocket_path_hitbox = xml:Init3tButton("settings:websocket_path_hitbox", self.settings)
     self.key = xml:InitStatic("settings:key", self.settings)
@@ -859,6 +860,8 @@ function pf_irc_chat_tab:__init() super()
         self:AddCallback(item[1] .. "_hitbox", ui_events.BUTTON_CLICKED, item[6], self)
     end
     self:Register(self.tls, "settings_tls")
+    self:Register(self.ip_mode_button, "settings_ip_mode")
+    self:AddCallback("settings_ip_mode", ui_events.BUTTON_CLICKED, self.ToggleSettingsIpMode, self)
     self:Register(self.transport_button, "settings_transport")
     self:AddCallback("settings_transport", ui_events.BUTTON_CLICKED, self.ToggleSettingsTransport, self)
     self:Register(self.guard, "settings_guard")
@@ -2395,7 +2398,7 @@ function pf_irc_chat_tab:ShowSettingsPage(page)
         self.profile_list_toggle, self.profile_delete, labels.address_label, self.address,
         self.address_hitbox, labels.port_label, self.port, self.port_hitbox, labels.tls_label,
         self.tls, labels.encoding_label, self.encoding, self.encoding_hitbox, labels.nick_label,
-        self.nick, self.nick_hitbox, labels.note, labels.transport_label, self.transport_button
+        self.nick, self.nick_hitbox, labels.note, labels.transport_label, self.transport_button, self.ip_mode_button
     }
     local channels = {
         self.channel_panel, labels.channels_caption, self.settings_channel_list,
@@ -2609,6 +2612,8 @@ function pf_irc_chat_tab:FillProfile(profile_name, profile)
 end
 
 function pf_irc_chat_tab:FillNotificationSettings()
+    self.settings_use_ipv6 = (pf_irc_chat_config.get_network_settings() or {}).use_ipv6 == true
+    self:RefreshIpModeSettings()
     local settings = pf_irc_chat_config.get_notification_settings() or {
         notify_public_messages = true,
         sound_public_messages = false,
@@ -2692,9 +2697,31 @@ function pf_irc_chat_tab:ReadProfileForm()
     }
 end
 
+function pf_irc_chat_tab:RefreshIpModeSettings()
+    self.ip_mode_button:TextControl():SetText(self.settings_use_ipv6 and "IPv4 + IPv6" or "IPv4")
+end
+
+function pf_irc_chat_tab:ToggleSettingsIpMode()
+    self:ReleaseInlineInput()
+    self.settings_use_ipv6 = not self.settings_use_ipv6
+    self:RefreshIpModeSettings()
+end
+
 function pf_irc_chat_tab:RefreshTransportSettings()
     local wss = self.settings_transport == "wss"
     self.transport_button:TextControl():SetText(wss and "WSS" or "TCP")
+    local function move_row(windows, y)
+        for _, window in ipairs(windows) do
+            local pos = window:GetWndPos()
+            window:SetWndPos(vector2():set(pos.x, y))
+        end
+    end
+    local offset = wss and 45 or 0
+    move_row({ self.settings_labels.port_label, self.port, self.port_hitbox, self.settings_labels.tls_label }, 218 + offset)
+    move_row({ self.tls }, 217.5 + offset)
+    move_row({ self.settings_labels.encoding_label, self.encoding, self.encoding_hitbox }, 263 + offset)
+    move_row({ self.settings_labels.nick_label, self.nick, self.nick_hitbox }, 308 + offset)
+    move_row({ self.settings_labels.note }, 358 + offset)
     if wss then self.tls:SetCheck(true) end
     self.tls:Enable(self.settings_tab == "connection" and not wss)
     self:SetSettingsWindows({ self.settings_labels.websocket_path_label,
@@ -2715,6 +2742,7 @@ end
 
 function pf_irc_chat_tab:ReadNotificationForm()
     local result = {
+        use_ipv6 = self.settings_use_ipv6 == true,
         notify_public_messages = self.public_notify:GetCheck() == true,
         sound_public_messages = self.public_sound:GetCheck() == true,
         notify_private_messages = self.private_notify:GetCheck() == true,

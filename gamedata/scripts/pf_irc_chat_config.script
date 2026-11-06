@@ -181,6 +181,7 @@ end
 local function copy_settings(source)
     local result = {
         auto_login = source.auto_login == true,
+        use_ipv6 = source.use_ipv6 == true,
         ui_language = source.ui_language == "en" and "en" or source.ui_language == "ru" and "ru" or "",
         active_profile = tostring(source.active_profile or ""),
         login_schema = tonumber(source.login_schema) or CURRENT_LOGIN_SCHEMA,
@@ -209,6 +210,7 @@ local function serialize_settings(settings)
         "; User-owned IRC chat settings. Written atomically by the PDA UI.",
         "[general]",
         "auto_login = " .. tostring(settings.auto_login == true),
+        "use_ipv6 = " .. tostring(settings.use_ipv6 == true),
         "ui_language = " .. tostring(settings.ui_language or ""),
         "active_profile = " .. tostring(settings.active_profile),
         "login_schema = " .. tostring(settings.login_schema or CURRENT_LOGIN_SCHEMA),
@@ -297,6 +299,7 @@ local function create_settings_from_defaults(defaults)
     end
     return pf_irc_chat_display.apply({
         auto_login = bool_value(general.auto_login, false),
+        use_ipv6 = bool_value(general.use_ipv6, false),
         ui_language = general.ui_language == "en" and "en" or general.ui_language == "ru" and "ru" or "",
         active_profile = trim(general.active_profile) ~= "" and trim(general.active_profile) or "001",
         login_schema = CURRENT_LOGIN_SCHEMA,
@@ -336,6 +339,7 @@ local function merge_user_settings(default_settings, user)
     local stored_schema = tonumber(general.login_schema) or 0
     local missing_auto_login = general.auto_login == nil
     default_settings.auto_login = bool_value(general.auto_login, default_settings.auto_login)
+    default_settings.use_ipv6 = bool_value(general.use_ipv6, default_settings.use_ipv6)
     if general.ui_language == "en" or general.ui_language == "ru" then
         default_settings.ui_language = general.ui_language
     end
@@ -648,6 +652,12 @@ function get_command_settings(force)
     return command_cache
 end
 
+function get_network_settings()
+    local settings, error_code = load_settings()
+    if not settings then return nil, error_code end
+    return { use_ipv6 = settings.use_ipv6 == true }
+end
+
 function get_notification_settings()
     local settings, error_code = load_settings()
     if not settings then return nil, error_code end
@@ -773,6 +783,7 @@ function save_profile(name, values, make_active, notification_values)
     settings.deleted_profiles[name] = nil
     if make_active ~= false then settings.active_profile = name end
     if type(notification_values) == "table" then
+        if notification_values.use_ipv6 ~= nil then settings.use_ipv6 = notification_values.use_ipv6 == true end
         settings.notify_public_messages = notification_values.notify_public_messages == true
         settings.sound_public_messages = notification_values.sound_public_messages == true
         settings.notify_private_messages = notification_values.notify_private_messages == true

@@ -6,15 +6,16 @@ using System.Text;
 
 namespace PfIrcBridge;
 
-internal sealed record ConnectionProfile(string Address, int Port, bool UseTls, string EncodingName, string Nick, IReadOnlyList<ChannelProfile> Channels, Guid InstallId, string Transport = "tcp", string WebSocketPath = "/")
+internal sealed record ConnectionProfile(string Address, int Port, bool UseTls, string EncodingName, string Nick, IReadOnlyList<ChannelProfile> Channels, Guid InstallId, string Transport = "tcp", string WebSocketPath = "/", bool UseIpv6 = false)
 {
 	public bool IsWebSocket => Transport == "wss";
 
-	private static bool TryTransport(string[] fields, int offset, ref bool tls, out string transport, out string path, out string error)
+	private static bool TryTransport(string[] fields, int offset, ref bool tls, out string transport, out string path, out bool useIpv6, out string error)
 	{
-		transport = "tcp"; path = "/"; error = "";
+		transport = "tcp"; path = "/"; useIpv6 = false; error = "";
 		if (fields.Length == offset) return true;
-		if (fields.Length != offset + 2) { error = "Invalid transport options."; return false; }
+		if (fields.Length != offset + 2 && fields.Length != offset + 3) { error = "Invalid transport options."; return false; }
+		if (fields.Length == offset + 3 && !TryBool(fields[offset + 2], out useIpv6)) { error = "IPv6 option must be true or false."; return false; }
 		transport = fields[offset].Trim().ToLowerInvariant();
 		path = fields[offset + 1].Trim();
 		if (transport == "") transport = "tcp";
@@ -30,10 +31,10 @@ internal sealed record ConnectionProfile(string Address, int Port, bool UseTls, 
 	{
 		profile = null;
 		error = "Invalid registration profile.";
-		if ((fields.Length != 7 && fields.Length != 9) || !TryCommon(fields[2], fields[3], fields[4], fields[5], fields[6], Guid.Empty.ToString(),
+		if ((fields.Length != 7 && fields.Length != 9 && fields.Length != 10) || !TryCommon(fields[2], fields[3], fields[4], fields[5], fields[6], Guid.Empty.ToString(),
 			out string address, out int port, out bool tls, out string encoding, out string nick, out Guid id, out error, false)) return false;
-		if (!TryTransport(fields, 7, ref tls, out string transport, out string path, out error)) return false;
-		profile = new ConnectionProfile(address, port, tls, encoding, nick, Array.Empty<ChannelProfile>(), id, transport, path);
+		if (!TryTransport(fields, 7, ref tls, out string transport, out string path, out bool useIpv6, out error)) return false;
+		profile = new ConnectionProfile(address, port, tls, encoding, nick, Array.Empty<ChannelProfile>(), id, transport, path, useIpv6);
 		return true;
 	}
 
@@ -41,17 +42,17 @@ internal sealed record ConnectionProfile(string Address, int Port, bool UseTls, 
 	{
 		profile = null;
 		error = string.Empty;
-		if (fields.Length == 11 || fields.Length == 13)
+		if ((fields.Length == 11 || fields.Length == 13 || fields.Length == 14) && fields[6].StartsWith("#", StringComparison.Ordinal))
 		{
 			if (!TryCommon(fields[1], fields[2], fields[3], fields[4], fields[5], fields[10], out string address, out int port, out bool tls, out string encoding, out string nick, out Guid installId, out error) || !TryChannel(fields[6], fields[7], fields[8], fields[9], out ChannelProfile channel, out error))
 			{
 				return false;
 			}
-			if (!TryTransport(fields, 11, ref tls, out string transport, out string path, out error)) return false;
-			profile = new ConnectionProfile(address, port, tls, encoding, nick, new ChannelProfile[1] { channel }, installId, transport, path);
+			if (!TryTransport(fields, 11, ref tls, out string transport, out string path, out bool useIpv6, out error)) return false;
+			profile = new ConnectionProfile(address, port, tls, encoding, nick, new ChannelProfile[1] { channel }, installId, transport, path, useIpv6);
 			return true;
 		}
-		if (fields.Length < 12 || !int.TryParse(fields[7], NumberStyles.None, CultureInfo.InvariantCulture, out var result) || result < 1 || result > 16 || (fields.Length != 8 + result * 4 && fields.Length != 10 + result * 4))
+		if (fields.Length < 12 || !int.TryParse(fields[7], NumberStyles.None, CultureInfo.InvariantCulture, out var result) || result < 1 || result > 16 || (fields.Length != 8 + result * 4 && fields.Length != 10 + result * 4 && fields.Length != 11 + result * 4))
 		{
 			error = "CONNECT requires server settings and 1 to 16 channel groups.";
 			return false;
@@ -76,14 +77,14 @@ internal sealed record ConnectionProfile(string Address, int Port, bool UseTls, 
 			}
 			list.Add(channel2);
 		}
-		if (!TryTransport(fields, 8 + result * 4, ref tls2, out string transport2, out string path2, out error)) return false;
-		profile = new ConnectionProfile(address2, port2, tls2, encoding2, nick2, list, installId2, transport2, path2);
+		if (!TryTransport(fields, 8 + result * 4, ref tls2, out string transport2, out string path2, out bool useIpv62, out error)) return false;
+		profile = new ConnectionProfile(address2, port2, tls2, encoding2, nick2, list, installId2, transport2, path2, useIpv62);
 		return true;
 	}
 
 	public bool EquivalentTo(ConnectionProfile candidate)
 	{
-		if (!Address.Equals(candidate.Address, StringComparison.OrdinalIgnoreCase) || Port != candidate.Port || UseTls != candidate.UseTls || Transport != candidate.Transport || (IsWebSocket && WebSocketPath != candidate.WebSocketPath) || !EncodingName.Equals(candidate.EncodingName, StringComparison.OrdinalIgnoreCase) || Nick != candidate.Nick || InstallId != candidate.InstallId || Channels.Count != candidate.Channels.Count)
+		if (!Address.Equals(candidate.Address, StringComparison.OrdinalIgnoreCase) || Port != candidate.Port || UseTls != candidate.UseTls || UseIpv6 != candidate.UseIpv6 || Transport != candidate.Transport || (IsWebSocket && WebSocketPath != candidate.WebSocketPath) || !EncodingName.Equals(candidate.EncodingName, StringComparison.OrdinalIgnoreCase) || Nick != candidate.Nick || InstallId != candidate.InstallId || Channels.Count != candidate.Channels.Count)
 		{
 			return false;
 		}

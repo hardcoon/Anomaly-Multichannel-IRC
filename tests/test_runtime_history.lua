@@ -44,6 +44,7 @@ local profile = {
 }
 
 pf_irc_chat_config = {
+    get_network_settings=function() return {use_ipv6=false} end,
     get_active_profile = function() return profile, "primary" end,
     get_profile = function() return profile end,
     list_profiles = function() return { "primary" } end,

@@ -40,6 +40,10 @@
         <texture id="ui_pf_irc_settings_button_h" x="192" y="128" width="192" height="32"/>
         <texture id="ui_pf_irc_settings_button_t" x="384" y="128" width="192" height="32"/>
         <texture id="ui_pf_irc_settings_button_d" x="576" y="128" width="192" height="32"/>
+        <texture id="ui_pf_irc_ip_mode_e" x="0" y="288" width="160" height="32"/>
+        <texture id="ui_pf_irc_ip_mode_h" x="160" y="288" width="160" height="32"/>
+        <texture id="ui_pf_irc_ip_mode_t" x="320" y="288" width="160" height="32"/>
+        <texture id="ui_pf_irc_ip_mode_d" x="480" y="288" width="160" height="32"/>
         <texture id="ui_pf_irc_settings_small_e" x="0" y="160" width="128" height="32"/>
         <texture id="ui_pf_irc_settings_small_h" x="128" y="160" width="128" height="32"/>
         <texture id="ui_pf_irc_settings_small_t" x="256" y="160" width="128" height="32"/>

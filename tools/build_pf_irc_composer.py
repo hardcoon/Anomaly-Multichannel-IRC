@@ -138,6 +138,7 @@ for state, tone in enumerate(tones):
 for state in range(4):
     atlas.paste(frame(state, 188), (state*188, 224))
     atlas.paste(frame(state, 240), (state*240, 256))
+    atlas.paste(frame(state, 160), (state*160, 288))
 
 assert atlas.crop((0, 0, 1024, 64)).tobytes() == original.tobytes(), "Existing atlas pixels changed"
 header = [124, 0x100F, atlas.height, atlas.width, atlas.width*4, 0, 0] + [0]*11

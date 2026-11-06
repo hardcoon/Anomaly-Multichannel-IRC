@@ -140,7 +140,7 @@ local controls = windows()
 local tab = setmetatable({ settings_labels=windows(), display_checks=windows(), settings_tab="connection" }, {
     __index = function(_,key) return env.pf_irc_chat_tab[key] or controls[key] end })
 for _, name in ipairs({ "ReleaseInlineInput", "HideProfileList", "CommitSettingsChannel",
-    "RefreshSensitiveSettings", "RefreshSettingsDeletionState" }) do tab[name]=function() end end
+    "RefreshSensitiveSettings", "RefreshSettingsDeletionState", "RefreshTransportSettings" }) do tab[name]=function() end end
 tab:ShowSettingsPage("display")
 for _, key in ipairs(display.fields) do assert(tab.display_checks[key].shown and tab.settings_labels[key].shown) end
 assert(tab.display_panel.shown and not tab.notifications_panel.shown)

@@ -36,6 +36,7 @@ File: `gamedata/configs/pf_irc_chat_profiles.ltx`, section `[general_default]`.
 
 | Parameter | Purpose |
 | --- | --- |
+| `use_ipv6` | Global IP mode for all profiles, chat and registration: `false` — IPv4 only (default), `true` — IPv4 + IPv6 with IPv4 fallback. The button is next to TCP/WSS; the player choice is saved in `[general]` in `profiles.ltx`. |
 | `auto_login` | Authorize automatically when the PDA is first opened after loading the game. Default: `false`. |
 | `ui_language` | IRC interface language: `ru` or `en`. An empty value follows the game language until RU/EN is selected on the login page. Passwords are not stored in LTX; see [password sign-in](PASSWORD_LOGIN_EN.md). |
 | `active_profile` | Initially selected profile name, such as `main-1`. |
