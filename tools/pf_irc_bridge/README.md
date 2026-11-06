@@ -1,6 +1,6 @@
 # pf_irc_bridge source
 
-Bridge **1.4.3**, included with addon **0.2.7**. Optional account sign-in uses
+Bridge **1.4.4**, included with addon **0.2.8**. Optional account sign-in uses
 SASL PLAIN over TLS before channel joins. Saved credentials live outside the
 game in `%LOCALAPPDATA%\AnomalyMultichannelIRC\credentials`, protected for
 the current Windows user. Passwords are excluded from diagnostics and history.
@@ -8,11 +8,18 @@ Guest sign-in preserves an existing saved password.
 
 Profiles default to raw IRC TCP with the existing TLS flag. Optional `transport = wss`
 and `websocket_path = /` enable secure WebSocket for both chat and registration.
-The IPC transport/path pair is appended only for WSS, preserving old TCP CONNECT,
-CONNECT_AUTH, REGISTRATION_LOGIN and REGISTRATION_CHECK requests. Framing requests
+New IPC requests append transport, path and the global IPv6 flag. Old requests
+without the flag default to IPv4-only. CONNECT, CONNECT_AUTH, REGISTRATION_LOGIN
+and REGISTRATION_CHECK share this policy. Framing requests
 binary.ircv3.net, text.ircv3.net (UTF-8 only), and legacy binary; message sizes are
 bounded, fragmented frames are reassembled, and CRLF is kept outside WebSocket messages.
 Certificate verification remains enabled; no plaintext downgrade is used.
+
+The global `use_ipv6 = false` setting creates only IPv4 sockets, including WSS.
+When enabled, explicit IPv6 sockets are allowed with IPv4 fallback. DNS, address
+attempts, TLS and WSS share a bounded deadline; failed sockets are disposed.
+The original server name remains the TLS validation/SNI target. This setting
+is stored in general settings, never in individual server sections.
 
 The bundled profiles are `main-1` (nexus, TCP/TLS 6697), `main-2` (irc,
 TCP/TLS 6697), and `main-3-wss` (irc, WSS 7002, path `/`). The first profile

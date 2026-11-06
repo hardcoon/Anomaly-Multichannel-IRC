@@ -79,10 +79,9 @@ function check(nick)
     local profile = config.profile
     local fields = { "REGISTRATION_CHECK", config.profile_name, profile.address,
         tostring(profile.port), tostring(profile.tls == true), profile.encoding, state.nick }
-    if profile.transport == "wss" then
-        fields[#fields + 1] = "wss"
-        fields[#fields + 1] = profile.websocket_path or "/"
-    end
+    fields[#fields + 1] = profile.transport == "wss" and "wss" or "tcp"
+    fields[#fields + 1] = profile.websocket_path or "/"
+    fields[#fields + 1] = tostring((pf_irc_chat_config.get_network_settings() or {}).use_ipv6 == true)
     return send(fields)
 end
 

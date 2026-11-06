@@ -8,15 +8,17 @@
 
 ## Варианты аддона
 
-- [Обычная версия](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.7), ветка `main`: отдельный `.log` для каждого канала и личного диалога.
-- [SQLite](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.7-sqlite), ветка `sqlite-history`: история в базах SQLite внутри `appdata`. Библиотека входит в комплект, устанавливать SQLite отдельно не нужно.
+- [Обычная версия](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.8), ветка `main`: отдельный `.log` для каждого канала и личного диалога.
+- [SQLite](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.8-sqlite), ветка `sqlite-history`: история в базах SQLite внутри `appdata`. Библиотека входит в комплект, устанавливать SQLite отдельно не нужно.
 
 Функции чата одинаковые; различается хранение истории. Устанавливайте один
 вариант. История между вариантами автоматически не переносится.
 
+Режим IP переключается общей кнопкой **IPv4 / IPv4 + IPv6** рядом с TCP/WSS в настройках КПК. По умолчанию используется только IPv4; выбор действует для всех профилей и регистрации. Параметр поставки — `use_ipv6 = false` в `[general_default]`.
+
 ## Диагностика для игроков
 
-[Скачать диагностику игрового чата 1.0.4](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.7-sqlite/Game-Chat-Diagnostics-1.0.4.zip).
+[Скачать диагностику игрового чата 1.0.4](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.8-sqlite/Game-Chat-Diagnostics-1.0.4.zip).
 Это отдельная необязательная утилита прежде всего для игроков, у которых
 не получается подключиться к чату. Подходит для обычной и SQLite-версии:
 проверяет соединение, ищет возможные сетевые ограничения и сохраняет TXT-отчёт

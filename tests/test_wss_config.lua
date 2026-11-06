@@ -57,19 +57,19 @@ local fields_start=assert(chat_source:find("    local connect_fields = {",1,true
 local fields_end=assert(chat_source:find("    local scope =",fields_start,true))
 local function connect_fields(profile)
     return setfenv(assert(loadstring(chat_source:sub(fields_start,fields_end-1).."\nreturn connect_fields")),
-        setmetatable({profile=profile,registration_login_pending=false,identity={install_id="test-identity"}}, {__index=_G}))()
+        setmetatable({profile=profile,registration_login_pending=false,identity={install_id="test-identity"},pf_irc_chat_config=config}, {__index=_G}))()
 end
 local tcp_fields,wss_fields=connect_fields(legacy),connect_fields(wss)
-assert(#tcp_fields==12 and #wss_fields==14 and wss_fields[13]=="wss" and wss_fields[14]=="/irc",
+assert(#tcp_fields==15 and #wss_fields==15 and tcp_fields[13]=="tcp" and tcp_fields[15]=="false" and wss_fields[13]=="wss" and wss_fields[14]=="/irc" and wss_fields[15]=="false",
     "new transport options changed the legacy IPC shape or channel groups")
 local selected=wss
 local sent
 local registration=module("pf_irc_chat_registration",{getFS=function() return fs end,
-    pf_irc_chat_config={get_active_profile=function() return selected,"main-1" end},
+    pf_irc_chat_config={get_active_profile=function() return selected,"main-1" end,get_network_settings=config.get_network_settings},
     pf_irc_chat_transport={start=function() return true end, send=function(fields) sent=fields return true end}})
-assert(registration.check("Tester") and #sent==9 and sent[8]=="wss" and sent[9]=="/irc")
+assert(registration.check("Tester") and #sent==10 and sent[8]=="wss" and sent[9]=="/irc" and sent[10]=="false")
 selected=legacy
-assert(registration.check("Tester") and #sent==7,"legacy registration IPC changed")
+assert(registration.check("Tester") and #sent==10 and sent[8]=="tcp" and sent[10]=="false","registration lost explicit IPv4 policy")
 
 local source=assert(io.open(addon .. "/gamedata/scripts/pf_irc_chat_pda.script","rb"))
 local ui=source:read("*a"); source:close()
@@ -79,11 +79,14 @@ local function method(name)
     local last=ui:find("\nfunction ",first+1,true) or #ui+1
     setfenv(assert(loadstring(ui:sub(first,last-1))),env)()
 end
-for _,name in ipairs({"FillProfile","ReadProfileForm","RefreshTransportSettings","ToggleSettingsTransport","SetSettingsWindows"}) do method(name) end
+for _,name in ipairs({"FillProfile","ReadProfileForm","RefreshTransportSettings","ToggleSettingsTransport","RefreshIpModeSettings","ToggleSettingsIpMode","ReadNotificationForm","SetSettingsWindows"}) do method(name) end
+env.vector2=function() return {set=function(_,x,y) return {x=x,y=y} end} end
 env.translated=function(x) return x end
 env.ui_trace=function() end
 local function widget()
     local w={checked=false,enabled=true,shown=true}
+    function w:GetWndPos() return {x=0,y=self.y or 0} end
+    function w:SetWndPos(pos) self.y=pos.y end
     function w:TextControl() return self end
     function w:SetText(value) self.text=value end
     function w:SetCheck(value) self.checked=value end
@@ -94,18 +97,27 @@ local function widget()
 end
 local values={}
 local tab=setmetatable({settings_tab="connection",settings_result=widget(),tls=widget(),
-    transport_button=widget(),websocket_path=widget(),websocket_path_hitbox=widget(),
-    settings_labels={websocket_path_label=widget()},input_fields={
+    transport_button=widget(),ip_mode_button=widget(),websocket_path=widget(),websocket_path_hitbox=widget(),
+    display_checks={},public_notify=widget(),public_sound=widget(),private_notify=widget(),private_sound=widget(),
+    port=widget(),port_hitbox=widget(),encoding=widget(),encoding_hitbox=widget(),nick=widget(),nick_hitbox=widget(),
+    settings_labels={websocket_path_label=widget(),port_label=widget(),tls_label=widget(),encoding_label=widget(),nick_label=widget(),note=widget()},input_fields={
         set_text=function(_,name,value) values[name]=value end,
         get_text=function(_,name) return values[name] end
     }}, {__index=env.pf_irc_chat_tab})
 for _,name in ipairs({"ReleaseInlineInput","RefreshSettingsChannelList","FillSettingsChannel","RefreshSensitiveSettings","RefreshSettingsDeletionState","CommitSettingsChannel"}) do tab[name]=function() end end
+for _,key in ipairs(pf_irc_chat_display.fields) do tab.display_checks[key]=widget() end
+tab:RefreshIpModeSettings()
+assert(tab.ip_mode_button.text=="IPv4")
+tab:ToggleSettingsIpMode()
+assert(tab.ip_mode_button.text=="IPv4 + IPv6")
 tab:FillProfile("legacy",legacy)
+assert(tab.ip_mode_button.text=="IPv4 + IPv6", "profile switch reset global mode")
 assert(tab.transport_button.text=="TCP" and tab.tls.enabled and not tab.tls.checked and not tab.websocket_path.shown)
 tab:ToggleSettingsTransport()
 assert(tab.transport_button.text=="WSS" and tab.tls.checked and not tab.tls.enabled and tab.websocket_path.shown)
 assert(values.settings_port=="7000","transport switch silently changed the existing port")
 local name,form=tab:ReadProfileForm()
+assert(tab:ReadNotificationForm().use_ipv6==true)
 assert(name=="legacy" and form.transport=="wss" and form.websocket_path=="/" and form.tls)
 tab:ToggleSettingsTransport()
 assert(tab.transport_button.text=="TCP" and not tab.tls.checked and tab.tls.enabled and not tab.websocket_path.shown)

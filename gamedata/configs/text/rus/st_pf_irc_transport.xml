@@ -7,4 +7,5 @@
     <string id="pf_irc_error_transport"><text>Выберите тип подключения TCP или WSS.</text></string>
     <string id="pf_irc_error_websocket_path"><text>Путь WSS должен начинаться с / и не содержать пробелов, параметров или фрагмента.</text></string>
     <string id="pf_irc_error_websocket"><text>Не удалось установить WebSocket-соединение. Проверьте адрес, порт и путь WSS.</text></string>
+    <string id="pf_irc_ip_mode_hint"><text>Режим IP общий для всех профилей. IPv4: только IPv4. IPv4 + IPv6: разрешены оба протокола. Применяется после сохранения.</text></string>
 </string_table>

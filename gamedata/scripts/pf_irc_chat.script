@@ -1312,10 +1312,9 @@ local function connect_current_profile()
         connect_fields[#connect_fields + 1] = tostring(channel.require_registered_channel == true)
         connect_fields[#connect_fields + 1] = channel.required_modes
     end
-    if profile.transport == "wss" then
-        connect_fields[#connect_fields + 1] = "wss"
-        connect_fields[#connect_fields + 1] = profile.websocket_path or "/"
-    end
+    connect_fields[#connect_fields + 1] = profile.transport == "wss" and "wss" or "tcp"
+    connect_fields[#connect_fields + 1] = profile.websocket_path or "/"
+    connect_fields[#connect_fields + 1] = tostring((pf_irc_chat_config.get_network_settings() or {}).use_ipv6 == true)
     local scope = tostring(profile.address):lower() .. ":" .. tostring(profile.port) .. ":" .. profile.nick
     if not registration_login_pending then
         connect_fields[#connect_fields + 1] = login_scope == scope and login_password or ""
@@ -1977,7 +1976,10 @@ function save_profile(name, profile, notification_settings)
         if not valid_nick then return false, nick_error end
     end
     local previous_profile, previous_name = pf_irc_chat_config.get_active_profile()
-    local connection_changed = trim(name):lower() ~= trim(previous_name):lower() or
+    local old_network = pf_irc_chat_config.get_network_settings() or {}
+    local network_changed = notification_settings and notification_settings.use_ipv6 ~= nil and
+        (notification_settings.use_ipv6 == true) ~= (old_network.use_ipv6 == true)
+    local connection_changed = network_changed or trim(name):lower() ~= trim(previous_name):lower() or
         not same_server_profile(previous_profile, profile)
     local ok, save_error = pf_irc_chat_config.save_profile(
         name, profile, true, notification_settings)

@@ -7,4 +7,5 @@
     <string id="pf_irc_error_transport"><text>Select TCP or WSS as the connection type.</text></string>
     <string id="pf_irc_error_websocket_path"><text>The WSS path must start with / and contain no spaces, query or fragment.</text></string>
     <string id="pf_irc_error_websocket"><text>Could not establish the WebSocket connection. Check the WSS address, port and path.</text></string>
+    <string id="pf_irc_ip_mode_hint"><text>IP mode applies to all profiles. IPv4: IPv4 only. IPv4 + IPv6: both protocols are allowed. Applied after saving.</text></string>
 </string_table>
