@@ -536,6 +536,7 @@ end
 class "pf_irc_chat_tab" (CUIScriptWnd)
 
 function pf_irc_chat_tab:__init() super()
+    self:SetAutoDelete(false)
     self.last_revision = -1
     self.last_page = ""
     self.last_layout = ""
@@ -2974,58 +2975,42 @@ function before_game_reload(reason)
     local window = chat_singleton
     ui_trace("preparing reload: " .. tostring(reason or "unspecified"))
     if not window then
-        ui_trace("reload UI already detached")
+        ui_trace("reload UI already released")
         return true
     end
 
-    -- CUIPdaWnd::Show(false) hides a script tab but leaves it attached to the
-    -- native PDA frame. The Lua VM is then destroyed during load, so the
-    -- parallel UI update can walk a freed CUIScriptWnd. For a selected Chat or
-    -- Orders page, point at its existing wrapper and switch to a native tab
-    -- while both sides are still alive.
-    if window and window.input_fields then
+    -- Retire only our page. Activating a different PDA tab during net_destroy
+    -- can raise a LuaBind error; the engine error dialog then pauses the game
+    -- and captures the cursor, even when SetActiveSubdialog is inside pcall.
+    chat_singleton = nil
+    anomaly_consumed_keys = {}
+    if window.input_fields then
         pcall(function() window.input_fields:shutdown() end)
     end
-    local pda_menu = ActorMenu and ActorMenu.get_pda_menu and ActorMenu.get_pda_menu() or nil
-    if pda_menu then
-        reload_detaching = true
-        local ok, detach_error = pcall(function()
-            local tabs = pda_menu:GetTabControl()
-            local selected_id = tabs and tabs:GetActiveId() or nil
-            local selected_window = nil
-            if selected_id == "eptChat" then
-                selected_window = window
-            else
-                local ixray_pda = optional_ixray_pda()
-                if selected_id == "eptWeather" and ixray_pda and
-                    ixray_pda.get_existing_weather_ui then
-                    selected_window = ixray_pda.get_existing_weather_ui()
-                end
-            end
+    reload_detaching = true
+    local ok, release_error = pcall(function()
+        local pda_menu = ActorMenu and ActorMenu.get_pda_menu and ActorMenu.get_pda_menu() or nil
+        if not pda_menu then return end
 
-            -- F9 starts destroying the level Lua VM before the native PDA is
-            -- necessarily removed from CDialogHolder.  Hiding the whole PDA
-            -- here removes that top-level dialog while all Lua wrappers are
-            -- still alive; merely blurring the editor or hiding the tab does
-            -- not protect CDialogHolder::OnFrame.
-            if selected_window then
-                local shown = pda_menu:IsShown()
-                if shown then pda_menu:HideDialog() end
-                pcall(function() selected_window:Show(false) end)
-                pda_menu:SetActiveSubdialog("eptTasks")
-            end
-        end)
-        reload_detaching = false
-        -- Never retain a Lua wrapper after reload preparation, even when the
-        -- engine has already started invalidating one of its native children.
-        chat_singleton = nil
-        if not ok then
-            ui_trace("reload detach failed: " .. tostring(detach_error))
-            return false
+        local active_window = pda_menu:GetActiveDialog()
+        local tabs = pda_menu:GetTabControl()
+        local chat_selected = tabs and tabs:GetActiveId() == "eptChat"
+        if active_window == window then pda_menu:SetActiveDialog(nil) end
+        window:Show(false)
+        if (chat_selected or active_window == window) and pda_menu:IsShown() then
+            pda_menu:HideDialog()
         end
+        -- Show(false) skips this child in the native frame's Update. A
+        -- Lua-owned CUIWindow (AutoDelete=false) detaches itself on destruction;
+        -- if the native parent dies first, it detaches without deleting it.
+        -- Keep the selected section intact for the next normal PDA opening.
+    end)
+    reload_detaching = false
+    if not ok then
+        ui_trace("reload release failed: " .. tostring(release_error))
+        return false
     end
-    chat_singleton = nil
-    ui_trace("reload UI detached")
+    ui_trace("reload UI released")
     return true
 end
 

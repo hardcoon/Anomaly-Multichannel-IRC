@@ -8,8 +8,8 @@ bridge is provided as `bin/pf_irc_bridge.exe`.
 
 ## Addon variants
 
-- [Standard version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.8), branch `main`: a separate `.log` for each channel and private conversation.
-- [SQLite](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.8-sqlite), branch `sqlite-history`: history in SQLite databases inside `appdata`. The library is included; no separate SQLite installation is needed.
+- [Standard version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.9), branch `main`: a separate `.log` for each channel and private conversation.
+- [SQLite](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.9-sqlite), branch `sqlite-history`: history in SQLite databases inside `appdata`. The library is included; no separate SQLite installation is needed.
 
 Both variants provide the same chat features; history storage differs. Install
 one variant. History is not transferred between variants automatically.
@@ -18,7 +18,7 @@ A global **IPv4 / IPv4 + IPv6** button next to TCP/WSS in PDA settings controls 
 
 ## Diagnostics for players
 
-[Download Game chat diagnostics 1.0.4](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.8-sqlite/Game-Chat-Diagnostics-1.0.4.zip).
+[Download Game chat diagnostics 1.0.4](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.9-sqlite/Game-Chat-Diagnostics-1.0.4.zip).
 This optional standalone utility is primarily for players who cannot connect
 to the chat. It supports both the standard and SQLite addon versions, checks
 connectivity, looks for potential network restrictions and saves a TXT report
