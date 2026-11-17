@@ -7,7 +7,8 @@ $paths = @('login/auto_login','login/remember_password','settings/tls','settings
     'settings/guard','settings/public_notify','settings/public_sound',
     'settings/private_notify','settings/private_sound',
     'settings/show_join_messages','settings/show_leave_messages','settings/show_nick_changes',
-    'settings/compact_messages','settings/highlight_administrators','registration_window/page_2/remember')
+    'settings/compact_messages','settings/highlight_administrators','registration_window/page_2/remember',
+    'settings/translation/manual','settings/translation/automatic')
 function Number($node, [string] $attribute) {
     return [double]::Parse($node.GetAttribute($attribute), $culture)
 }

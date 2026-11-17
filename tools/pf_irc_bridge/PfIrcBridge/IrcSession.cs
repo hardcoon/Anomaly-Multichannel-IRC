@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -16,6 +17,9 @@ namespace PfIrcBridge;
 
 internal sealed class IrcSession : IAsyncDisposable
 {
+	private static readonly TimeSpan WelcomeTimeout = TimeSpan.FromSeconds(30);
+	private static readonly TimeSpan WriteTimeout = TimeSpan.FromSeconds(10);
+
 	private sealed class WhoisPresence
 	{
 		public bool Away;
@@ -23,6 +27,7 @@ internal sealed class IrcSession : IAsyncDisposable
 	}
 
 	private readonly ConnectionProfile profile;
+	private readonly Encoding encoding;
 
 	private readonly BridgeSettings settings;
 
@@ -45,7 +50,7 @@ internal sealed class IrcSession : IAsyncDisposable
 
 	private readonly Dictionary<string, ChannelRuntime> channels = new Dictionary<string, ChannelRuntime>(StringComparer.OrdinalIgnoreCase);
 
-	private readonly Dictionary<string, Participant> participants = new Dictionary<string, Participant>(StringComparer.OrdinalIgnoreCase);
+	private readonly ConcurrentDictionary<string, Participant> participants = new(StringComparer.OrdinalIgnoreCase);
 
 	private readonly Queue<ChannelRuntime> joinQueue = new();
 	private sealed record GuardInfoRequest(ChannelRuntime Channel, int Generation, DateTime Expires);
@@ -59,7 +64,7 @@ internal sealed class IrcSession : IAsyncDisposable
 
 	private Task? runTask;
 
-	private StreamWriter? writer;
+	private volatile Stream? writer;
 
 	private string currentNick;
 
@@ -106,6 +111,7 @@ internal sealed class IrcSession : IAsyncDisposable
 		SaslCredentials? credentials, Func<Task>? onAuthenticated, Func<DateTime>? channelClock = null)
 	{
 		this.profile = profile;
+		encoding = profile.CreateEncoding();
 		this.settings = settings;
 		this.emit = emit;
 		this.credentials = credentials;
@@ -135,7 +141,7 @@ internal sealed class IrcSession : IAsyncDisposable
 
 	public async Task EmitResumeSnapshotAsync()
 	{
-		if (IsFinished)
+		if (IsFinished || lastFailureCode.Length != 0)
 		{
 			if (lastFailureCode.Length != 0)
 				await emit(new[] { "ERROR", lastFailureCode, lastStateDetail });
@@ -151,13 +157,18 @@ internal sealed class IrcSession : IAsyncDisposable
 			lastState,
 			lastStateDetail,
 			ready ? "true" : "false",
-			credentials == null || registered ? "true" : "false"
+			credentials == null || registered || hasBeenReady ? "true" : "false"
 		});
 		ChannelRuntime[] array = ChannelSnapshot();
+		bool connected = registered;
 		foreach (ChannelRuntime channel in array)
 		{
-			await EmitChannelStateAsync(channel, channel.State, channel.Detail);
-			if (channel.Topic.Length != 0)
+			await emit(new[]
+			{
+				"CHANNEL_STATE", channel.Definition.Name, connected ? channel.State : "connecting",
+				connected ? channel.Detail : string.Empty
+			});
+			if (connected && channel.Topic.Length != 0)
 			{
 				await emit(new string[3]
 				{
@@ -166,7 +177,7 @@ internal sealed class IrcSession : IAsyncDisposable
 					channel.Topic
 				});
 			}
-			await EmitUsersSnapshotAsync(channel);
+			await EmitUsersSnapshotAsync(channel, connected);
 		}
 	}
 
@@ -396,7 +407,8 @@ internal sealed class IrcSession : IAsyncDisposable
 		{
 			if (writer != null)
 			{
-				await SendRawAsync("QUIT :IRC client closed", CancellationToken.None);
+				using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+				await SendRawAsync("QUIT :IRC client closed", deadline.Token);
 			}
 		}
 		catch
@@ -455,7 +467,6 @@ internal sealed class IrcSession : IAsyncDisposable
 					writer = null;
 					break;
 				}
-				bool stable = hasBeenReady && readySinceUtc != DateTime.MinValue && DateTime.UtcNow - readySinceUtc >= settings.StableConnectionInterval;
 				ready = false;
 				registered = false;
 				writer = null;
@@ -479,16 +490,15 @@ internal sealed class IrcSession : IAsyncDisposable
 						continue;
 					}
 					DiagnosticLog.Write("initial_retry_exhausted", $"reason={"connection_closed"} attempts={attempt}");
-					await emit(new string[3] { "ERROR", "connection_closed", "Connection closed before authorization completed." });
+					lastStateDetail = "Connection closed before authorization completed.";
+					lastFailureCode = "connection_closed";
+					await emit(new string[3] { "ERROR", lastFailureCode, lastStateDetail });
 					break;
-				}
-				if (stable)
-				{
-					retryIndex = 0;
 				}
 			}
 			catch (PermanentIrcException ex2)
 			{
+				lastStateDetail = ex2.Message;
 				lastFailureCode = ex2.Code;
 				ready = false;
 				registered = false;
@@ -535,11 +545,13 @@ internal sealed class IrcSession : IAsyncDisposable
 						continue;
 					}
 					DiagnosticLog.Write("initial_retry_exhausted", $"reason={text2} attempts={attempt} transient={flag}");
+					lastStateDetail = SafeError(ex5);
+					lastFailureCode = text2;
 					await emit(new string[3]
 					{
 						"ERROR",
 						text2,
-						SafeError(ex5)
+						lastStateDetail
 					});
 					break;
 				}
@@ -548,6 +560,10 @@ internal sealed class IrcSession : IAsyncDisposable
 			if (cancellationToken.IsCancellationRequested)
 			{
 				break;
+			}
+			if (readySinceUtc != DateTime.MinValue && DateTime.UtcNow - readySinceUtc >= settings.StableConnectionInterval)
+			{
+				retryIndex = 0;
 			}
 			if (serverSequence.Count > 1)
 			{
@@ -576,6 +592,7 @@ internal sealed class IrcSession : IAsyncDisposable
 		sasl = null;
 		ready = false;
 		registered = false;
+		readySinceUtc = DateTime.MinValue;
 		participants.Clear();
 		whoisQueue.Clear();
 		whoisPending.Clear();
@@ -608,15 +625,10 @@ internal sealed class IrcSession : IAsyncDisposable
 		using IrcConnection connection = await IrcConnection.OpenAsync(profile, serverAddress,
 			settings.ConnectTimeout, cancellationToken, stage => connectionStage = stage, EmitStateAsync);
 		Stream transport = connection.Stream;
-		Encoding encoding = profile.CreateEncoding();
 		using StreamReader reader = new StreamReader(transport, encoding, detectEncodingFromByteOrderMarks: false, 4096, leaveOpen: true);
-		await using StreamWriter sessionWriter = new StreamWriter(transport, encoding, 4096, leaveOpen: true)
-		{
-			NewLine = "\r\n",
-			AutoFlush = true
-		};
-		writer = sessionWriter;
+		writer = transport;
 		connectionStage = "irc_registration";
+		Stopwatch welcome = Stopwatch.StartNew();
 		DiagnosticLog.Write("irc_registration_start", $"server={serverAddress}:{profile.Port} requested_nick={profile.Nick}");
 		lastPresenceSent = null;
 		currentNick = profile.Nick;
@@ -642,6 +654,12 @@ internal sealed class IrcSession : IAsyncDisposable
 		while (!cancellationToken.IsCancellationRequested)
 		{
 			sasl?.CheckTimeout(DateTime.UtcNow);
+			if (!registered && welcome.Elapsed >= WelcomeTimeout)
+			{
+				if (sasl != null && !sasl.Complete)
+					throw new SaslTimeoutException();
+				throw new TimeoutException("IRC server did not send its welcome (001).");
+			}
 			await CheckChannelTimeoutsAsync(channelCommands.Now, cancellationToken);
 			if (await Task.WhenAny(pendingRead, Task.Delay(100, cancellationToken)) != pendingRead)
 			{
@@ -725,6 +743,11 @@ internal sealed class IrcSession : IAsyncDisposable
 
 	private async Task HandleMessageAsync(IrcMessage message, CancellationToken cancellationToken)
 	{
+		if (message.Command == "465" || (message.Command == "ERROR" && IsServerBan(message.Parameters.LastOrDefault())))
+			throw new PermanentIrcException("server_banned", "The IRC server blocked this connection. Check the server restriction before retrying.");
+		if (message.Command == "ERROR")
+			throw new IOException("The IRC server closed the connection.");
+
 		if (sasl != null && await sasl.HandleAsync(message, cancellationToken)) return;
 		if (message.Command == "433")
 		{
@@ -1007,7 +1030,7 @@ internal sealed class IrcSession : IAsyncDisposable
 					await RemoveVisibleParticipantAsync(channelRuntime9, message.Nick, announce: true);
 				}
 			}
-			participants.Remove(message.Nick);
+			participants.TryRemove(message.Nick, out _);
 			ForgetWhois(message.Nick);
 			return;
 		}
@@ -1034,7 +1057,7 @@ internal sealed class IrcSession : IAsyncDisposable
 			IReadOnlyList<string> parameters8 = message.Parameters;
 			string newNick = parameters8[parameters8.Count - 1];
 			Participant participant;
-			if (participants.Remove(oldNick, out Participant value2))
+			if (participants.TryRemove(oldNick, out Participant value2))
 			{
 				participant = value2;
 				participant.Nick = newNick;
@@ -1050,7 +1073,7 @@ internal sealed class IrcSession : IAsyncDisposable
 			ChannelRuntime[] array3 = ChannelSnapshot();
 			foreach (ChannelRuntime channelRuntime11 in array3)
 			{
-				if (channelRuntime11.Users.Remove(oldNick, out string value3))
+				if (channelRuntime11.Users.TryRemove(oldNick, out string value3))
 				{
 					channelRuntime11.Users[newNick] = value3;
 				}
@@ -1305,11 +1328,11 @@ internal sealed class IrcSession : IAsyncDisposable
 		await sendLock.WaitAsync(token);
 		try
 		{
-			StreamWriter? currentWriter;
+			Stream currentWriter;
 			lock (channelLock)
 			{
-				if (!registered || writer == null || !IsChannelCommandValid(command)) return;
-				currentWriter = writer;
+				if (!registered || writer is not Stream activeWriter || !IsChannelCommandValid(command)) return;
+				currentWriter = activeWriter;
 				DateTime now = channelCommands.Now;
 				switch (command.Kind)
 				{
@@ -1335,7 +1358,7 @@ internal sealed class IrcSession : IAsyncDisposable
 					break;
 				}
 			}
-			await WriteRawLockedAsync(currentWriter, line);
+			await WriteRawLockedAsync(currentWriter, line, token);
 		}
 		finally { sendLock.Release(); }
 		string[]? state = null;
@@ -1489,15 +1512,7 @@ internal sealed class IrcSession : IAsyncDisposable
 
 	private Participant GetOrCreateParticipant(string nick)
 	{
-		if (!participants.TryGetValue(nick, out Participant value))
-		{
-			value = new Participant
-			{
-				Nick = nick
-			};
-			participants[nick] = value;
-		}
-		return value;
+		return participants.GetOrAdd(nick, static value => new Participant { Nick = value });
 	}
 
 	private bool ParticipantIsVisible(string nick)
@@ -1552,16 +1567,19 @@ internal sealed class IrcSession : IAsyncDisposable
 		await EmitUsersSnapshotAsync(channel);
 	}
 
-	private async Task EmitUsersSnapshotAsync(ChannelRuntime channel)
+	private async Task EmitUsersSnapshotAsync(ChannelRuntime channel, bool includeUsers = true)
 	{
 		await emit(new string[2]
 		{
 			"USERS_SNAPSHOT_BEGIN",
 			channel.Definition.Name
 		});
-		foreach (string item in channel.Users.Keys.OrderBy<string, string>((string value) => value, StringComparer.OrdinalIgnoreCase))
+		if (includeUsers)
 		{
-			await EmitUserAsync(channel, item, "upsert");
+			foreach (string item in channel.Users.Keys.OrderBy(static value => value, StringComparer.OrdinalIgnoreCase))
+			{
+				await EmitUserAsync(channel, item, "upsert");
+			}
 		}
 		await emit(new string[2]
 		{
@@ -1600,7 +1618,7 @@ internal sealed class IrcSession : IAsyncDisposable
 
 	private async Task RemoveVisibleParticipantAsync(ChannelRuntime channel, string nick, bool announce)
 	{
-		if (channel.Users.Remove(nick))
+		if (channel.Users.TryRemove(nick, out _))
 		{
 			channel.NamesSnapshot?.Remove(nick);
 			Participant participant = GetOrCreateParticipant(nick);
@@ -1797,11 +1815,12 @@ internal sealed class IrcSession : IAsyncDisposable
 
 	private async Task SendRawAsync(string line, CancellationToken cancellationToken)
 	{
-		StreamWriter currentWriter = writer ?? throw new IOException("IRC writer is not available.");
+		Stream currentWriter = writer ?? throw new IOException("IRC writer is not available.");
 		await sendLock.WaitAsync(cancellationToken);
 		try
 		{
-			await WriteRawLockedAsync(currentWriter, line);
+			if (writer != currentWriter) throw new IOException("IRC connection changed before the command was sent.");
+			await WriteRawLockedAsync(currentWriter, line, cancellationToken);
 		}
 		finally
 		{
@@ -1809,13 +1828,32 @@ internal sealed class IrcSession : IAsyncDisposable
 		}
 	}
 
-	private async Task WriteRawLockedAsync(StreamWriter currentWriter, string line)
+	private async Task WriteRawLockedAsync(Stream currentWriter, string line, CancellationToken cancellationToken)
 	{
 		if (line.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0)
 			throw new InvalidDataException("IRC line contains a prohibited control character.");
 		DiagnosticLog.Write("irc_tx", DescribeOutboundCommand(line));
-		await currentWriter.WriteLineAsync(line);
-		await currentWriter.FlushAsync();
+		using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+		deadline.CancelAfter(WriteTimeout);
+		try
+		{
+			await currentWriter.WriteAsync(encoding.GetBytes(line + "\r\n").AsMemory(), deadline.Token);
+		}
+		catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+		{
+			// A write can time out in an IPC command, not just in the IRC
+			// read loop. Close that exact transport to wake the IRC reader.
+			currentWriter.Dispose();
+			throw new TimeoutException("IRC socket write timed out.");
+		}
+	}
+
+	private static bool IsServerBan(string? detail)
+	{
+		return detail != null && (detail.Contains("banned", StringComparison.OrdinalIgnoreCase) ||
+			detail.Contains("Z-lined", StringComparison.OrdinalIgnoreCase) ||
+			detail.Contains("G-lined", StringComparison.OrdinalIgnoreCase) ||
+			detail.Contains("K-lined", StringComparison.OrdinalIgnoreCase));
 	}
 
 	private string DescribeOutboundCommand(string line)
@@ -1906,6 +1944,7 @@ internal sealed class IrcSession : IAsyncDisposable
 
 	private static (string Code, bool IsTransient) ClassifyConnectionFailure(Exception error, string stage)
 	{
+		if (error is SaslTimeoutException) return ("sasl_timeout", true);
 		if (error is TimeoutException)
 		{
 			return (Code: "connection_timeout", IsTransient: true);

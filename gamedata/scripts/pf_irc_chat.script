@@ -915,7 +915,7 @@ local function clear_session_state()
 end
 
 local function stop_transport(send_quit)
-    if pf_irc_chat_transport.is_started() then pf_irc_chat_transport.stop(send_quit ~= false) end
+    pf_irc_chat_transport.stop(send_quit ~= false)
     clear_session_state()
 end
 
@@ -924,6 +924,7 @@ local function first_connection_failed(error_code, detail)
     runtime.last_error = trim(detail) ~= "" and trim(detail) or runtime.last_error_code
     runtime.authorized = false
     runtime.chat_open = false
+    runtime.restoring_session = false
     stop_transport(false)
     set_status("error", runtime.last_error)
 end
@@ -985,7 +986,15 @@ local function handle_event(fields)
         pf_irc_chat_config.save_active_nick(runtime.requested_nick)
     elseif command == "STATE" then
         local state = trim(fields[2])
-        if state == "ready" then mark_ready(fields[3]) else set_status(state, fields[3]) end
+        if state == "ready" then
+            mark_ready(fields[3])
+        else
+            if state == "disconnected" or state == "reconnecting" or state == "blocked" then
+                runtime.ready = false
+                for _, channel in pairs(runtime.channels) do channel.ready = false end
+            end
+            set_status(state, fields[3])
+        end
     elseif command == "CHANNEL_STATE" then
         local channel = ensure_channel(fields[2])
         if channel then
@@ -1018,7 +1027,7 @@ local function handle_event(fields)
         end
         add_message("warning", "", "", runtime.last_error, false)
     elseif command == "ERROR" then
-        if not runtime.chat_open or tostring(fields[2]):match("^sasl_") or fields[2] == "credentials_unavailable" then
+        if not runtime.chat_open or tostring(fields[2]):match("^sasl_") or fields[2] == "credentials_unavailable" or fields[2] == "server_banned" then
             first_connection_failed(fields[2], fields[3])
             return false
         end
@@ -1360,10 +1369,20 @@ local function update_impl()
         if not runtime.authorized and next(credential_replies) == nil and not pf_irc_chat_registration.is_busy() then return end
     end
     if not pf_irc_chat_transport.is_started() then
-        if runtime.chat_open and now >= runtime.next_start_attempt_ms then
-            runtime.next_start_attempt_ms = now + 5000
-            set_status("reconnecting", "")
-            connect_current_profile()
+        if runtime.authorized and now >= runtime.next_start_attempt_ms then
+            runtime.next_start_attempt_ms = now + 1000
+            runtime.ready = false
+            for _, channel in pairs(runtime.channels) do channel.ready = false end
+            set_status("reconnecting", "restoring_session")
+            local attached, detail = pf_irc_chat_transport.attach()
+            if attached then
+                -- HELLO is followed by the live session snapshot and backlog.
+                runtime.restoring_session = true
+            elseif (detail == "helper_not_running_2" or detail == "helper_not_running_3") and
+                not pf_irc_chat_transport.helper_running() then
+                runtime.next_start_attempt_ms = now + 5000
+                connect_current_profile()
+            end
         end
         return
     end

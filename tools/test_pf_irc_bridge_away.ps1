@@ -61,11 +61,8 @@ $emitter = [Func[string[],Threading.Tasks.Task]] { param($fields) [Threading.Tas
 $session = [Activator]::CreateInstance($sessionType, $instanceFlags, $null,
     [object[]] @($arguments[1], $copy, $emitter), $null)
 $stream = [IO.MemoryStream]::new()
-$writer = [IO.StreamWriter]::new($stream, $utf8, 4096, $true)
-$writer.NewLine = "`r`n"
-$writer.AutoFlush = $true
 try {
-    $sessionType.GetField('writer', $instanceFlags).SetValue($session, $writer)
+    $sessionType.GetField('writer', $instanceFlags).SetValue($session, $stream)
     $sessionType.GetField('registered', $instanceFlags).SetValue($session, $true)
     $apply = $sessionType.GetMethod('ApplyPresenceAsync', $instanceFlags)
     foreach ($away in @($true, $true, $false)) {
@@ -75,5 +72,5 @@ try {
     if ($utf8.GetString($stream.ToArray()) -ne "AWAY :Playing Example Pack`r`nAWAY`r`n") {
         throw 'Unexpected outgoing Away/Online commands.'
     }
-} finally { $writer.Dispose(); $stream.Dispose() }
+} finally { $stream.Dispose() }
 Write-Host 'PASS: 13 Away config cases, UTF-8 byte limits, safe fallback, settings copy, exact Away/Online output and repeat suppression.'

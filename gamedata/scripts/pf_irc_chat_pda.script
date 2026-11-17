@@ -175,19 +175,17 @@ local function signature_field(value)
     return tostring(#value) .. ":" .. value
 end
 
-local function message_list_signature(messages)
-    local parts = { tostring(#messages) }
-    for _, message in ipairs(messages) do
-        parts[#parts + 1] = table.concat({
-            signature_field(message.kind), signature_field(message.nick),
-            signature_field(message.identity), signature_field(message.text),
-            message.own == true and "1" or "0", message.mentioned == true and "1" or "0",
-            message.admin == true and "1" or "0",
-            signature_field(message.time), signature_field(message.date)
-        }, "|")
-    end
-    return table.concat(parts, "\30")
+local function message_row_signature(message, grouped, translate_gutter)
+    return table.concat({
+        signature_field(message.kind), signature_field(message.nick),
+        signature_field(message.identity), signature_field(message.text),
+        message.own == true and "1" or "0", message.mentioned == true and "1" or "0",
+        message.admin == true and "1" or "0", grouped and "1" or "0",
+        translate_gutter and "1" or "0", signature_field(message.time)
+    }, "|")
 end
+
+local TRANSLATE_GUTTER = 20
 
 local MAX_MESSAGE_VIEW_CACHE = 4
 
@@ -214,8 +212,9 @@ local function same_message_group(previous, current)
     return previous_identity == "" or current_identity == "" or previous_identity == current_identity
 end
 
-function pf_irc_message_row:__init(owner, message, grouped, emoji_width, emoji_height, shared_xml) super()
-    self.owner = owner
+function pf_irc_message_row:__init(owner, message, grouped, emoji_width, emoji_height, shared_xml, display_text, translate_gutter) super()
+    self.owner, self.message = owner, message
+    self.display_text = display_text or tostring(message.text or "")
     local xml = shared_xml or CScriptXmlInit()
     if not shared_xml then xml:ParseFile("pda_irc_chat.xml") end
     xml:InitWindow("message_row", 0, self)
@@ -276,9 +275,10 @@ function pf_irc_message_row:__init(owner, message, grouped, emoji_width, emoji_h
         body_x = nick_x + nick_width + 6
         body_width = math.max(20, row_width - body_x - 4)
     end
+    if translate_gutter then body_width = math.max(20, body_width - TRANSLATE_GUTTER) end
     self.body:SetWndPos(vector2():set(body_x, body_y))
     self.body:SetWndSize(vector2():set(body_width, 20))
-    local raw_text = tostring(message.text or "")
+    local raw_text = self.display_text
     local needs_icons = pf_irc_emoji.plain_text(raw_text) ~= raw_text
     -- Do not send unsupported Unicode to the engine font, even for one frame.
     self.body:SetText(needs_icons and "" or pf_irc_text_codec.to_ui(raw_text))
@@ -321,11 +321,50 @@ end
 function pf_irc_message_row:__finalize()
 end
 
+function pf_irc_message_row:InitTranslationButton()
+    local button = self.owner.row_xml:Init3tButton("message_row:translate", self)
+    local left = self:GetWidth() - 4 - (TRANSLATE_GUTTER + button:GetWidth()) / 2
+    button:SetWndPos(vector2():set(left, self.body:GetWndPos().y))
+    self:Register(button, "translate_message")
+    self:AddCallback("translate_message", ui_events.BUTTON_CLICKED, self.Translate, self)
+    self.translate_button = button
+end
+
 function pf_irc_message_row:Update()
     CUIScriptWnd.Update(self)
-    if not self.mention_available then return end
-    self.mention_button:Show(cursor_over_with_left_padding(self.nick, self.mention_hover_left_padding or 20) or
-        self.mention_button:IsCursorOverWindow())
+    if self.mention_available then
+        self.mention_button:Show(cursor_over_with_left_padding(self.nick, self.mention_hover_left_padding or 20) or
+            self.mention_button:IsCursorOverWindow())
+    end
+    local action = self.translation_action
+    local show = action ~= nil and self.owner:CanTranslateRows() and
+        self:IsCursorOverWindow() and self.owner.messages:IsCursorOverWindow()
+    if show and action == "translate" then
+        if self.can_translate == nil then self.can_translate = pf_irc_chat_translate.can_translate(self.message) end
+        show = self.can_translate
+    end
+    if show and not self.translate_button then self:InitTranslationButton() end
+    local button = self.translate_button
+    if button then
+        if button:IsShown() ~= show then button:Show(show) end
+        if show then
+            local enabled = action ~= "pending" and action ~= "same_language"
+            if button:IsEnabled() ~= enabled then button:Enable(enabled) end
+        end
+    end
+    if show and button:IsCursorOverWindow() then
+        self.owner.translation_hover_row = self
+    elseif rawequal(self.owner.translation_hover_row, self) then
+        self.owner.translation_hover_row = nil
+    end
+end
+
+function pf_irc_message_row:Translate()
+    local action = self.translation_action
+    if not self.owner:CanTranslateRows() or action == "pending" or action == "same_language" then return end
+    if pf_irc_chat_translate.toggle(self.message, action) then
+        self.owner.translation_view_dirty = true
+    end
 end
 
 function pf_irc_message_row:Mention()
@@ -802,6 +841,7 @@ function pf_irc_chat_tab:__init() super()
     self.settings_tab_notifications = xml:Init3tButton("settings:tab_notifications", self.settings)
     self.settings_tab_display = xml:Init3tButton("settings:tab_display", self.settings)
     self.settings_tab_blacklist = xml:Init3tButton("settings:tab_blacklist", self.settings)
+    self:InitTranslationSettings(xml)
     self.address = xml:InitStatic("settings:address", self.settings)
     self.channel = xml:InitStatic("settings:channel", self.settings)
     self.channel_mask = xml:InitStatic("settings:channel_mask", self.settings)
@@ -1152,6 +1192,14 @@ function pf_irc_chat_tab:UpdateRightButtonHint()
             if ok and over then hovered = item break end
         end
     end
+    local translation_row = self.translation_hover_row
+    if not hovered and scope == "chat" and translation_row and
+        translation_row.translation_action and translation_row.translate_button:IsShown() and
+        translation_row.translate_button:IsCursorOverWindow() then
+        hovered = { key = "translation:" .. translation_row.translation_action, button = translation_row.translate_button,
+            text_id = "pf_irc_translate_hint_" .. translation_row.translation_action,
+            hint_x = 394, follow_button_y = true, localized = true }
+    end
     if not hovered and self.user_actions_open and self.user_action_target then
         local row = self.user_action_target
         local user_hints = {
@@ -1226,9 +1274,10 @@ function pf_irc_chat_tab:UpdateLoginOptionHover()
     end
 end
 
-function pf_irc_chat_tab:Pulse()
+function pf_irc_chat_tab:Pulse(poll_translations)
     if self.registration_view then self.registration_view:pulse() end
     local scope = self:InputScope()
+    if poll_translations then self:TickTranslation(scope) end
     if scope ~= "login" then self.credential_submit = nil end
     -- Runtime still receives messages while the PDA/tab is hidden. Defer only
     -- native UI work, without consuming the revision needed when it returns.
@@ -1243,6 +1292,7 @@ function pf_irc_chat_tab:Pulse()
     if scope == "login" and self.password_input then self:PollLoginCredentials() end
     local state = pf_irc_chat.get_state()
     if state.revision ~= self.last_revision then self:Refresh(false) end
+    if self.translation_view_dirty and scope == "chat" then self:RefreshMessages(state) end
     self:PollHistoryPaging(state)
     if scope ~= self.last_input_scope then
         self:ReleaseInlineInput()
@@ -1259,6 +1309,44 @@ function pf_irc_chat_tab:Pulse()
         self.last_layout = layout
         self.layout:SetText(layout)
     end
+end
+
+function pf_irc_chat_tab:CanTranslateRows()
+    return self.last_input_scope == "chat" and self.chat:IsShown() and not self.settings:IsShown() and
+        not self.command_menu:IsShown() and not self.quick_channel_popup:IsShown() and
+        not self.pda_confirmation_popup:IsShown() and not self.emoji_panel:IsShown()
+end
+
+function pf_irc_chat_tab:FirstVisibleMessageRow(rows, viewport, bounds)
+    local lo, hi = 1, #rows + 1
+    while lo < hi do
+        local index = math.floor((lo + hi) / 2)
+        rows[index]:GetAbsoluteRect(bounds)
+        if bounds.y2 <= viewport.y1 then lo = index + 1 else hi = index end
+    end
+    return lo
+end
+
+function pf_irc_chat_tab:TickTranslation(scope)
+    -- WinHTTP creation, polling and cancellation stay on the actor update thread.
+    local translation = pf_irc_chat_translate
+    local settings, changed = translation.sync_settings(true)
+    local now = pf_irc_translate_http.now()
+    local completed = translation.poll(now)
+    self.translation_view_dirty = self.translation_view_dirty or changed or completed
+    if scope ~= "chat" or not self:CanTranslateRows() or not translation.can_request(settings, now) then return end
+    local visible = {}
+    if settings.automatic then
+        local viewport, bounds = Frect(), Frect()
+        self.messages:GetAbsoluteRect(viewport)
+        for index = self:FirstVisibleMessageRow(self.message_rows, viewport, bounds), #self.message_rows do
+            local row = self.message_rows[index]
+            row:GetAbsoluteRect(bounds)
+            if bounds.y1 >= viewport.y2 then break end
+            visible[#visible + 1] = row.message
+        end
+    end
+    if translation.request(visible, settings, now) then self.translation_view_dirty = true end
 end
 
 function pf_irc_chat_tab:PollHistoryPaging(state)
@@ -1737,54 +1825,101 @@ function pf_irc_chat_tab:TrimMessageViewCache(active_key)
     end
 end
 
-function pf_irc_chat_tab:ShowMessageView(conversation_key, messages, signature)
+function pf_irc_chat_tab:ShowMessageView(conversation_key, messages, style, settings)
     local key = tostring(conversation_key or "channel")
-    if self.active_message_view ~= key then self.filtered_history_direction = "older" end
+    local same_view = self.active_message_view == key
+    if not same_view then self.filtered_history_direction = "older" end
     local entry = self.message_view_cache[key]
-    if self.active_message_view == key and entry and entry.signature == signature then
-        self.message_rows = entry.rows
+    local previous_rows = entry and entry.rows or {}
+    local previous_by_message = entry and entry.style == style and entry.by_message or {}
+    local rows, by_message = {}, {}
+    local needs_layout = not same_view or #previous_rows ~= #messages
+    local previous_message
+    for index, message in ipairs(messages) do
+        local grouped = same_message_group(previous_message, message)
+        local display_text, action = pf_irc_chat_translate.presentation(message, settings)
+        local translate_gutter = (settings.manual or settings.automatic) and
+            pf_irc_chat_translate.is_candidate(message)
+        local signature = message_row_signature(message, grouped, translate_gutter)
+        local row = previous_by_message[message]
+        if not row or row.render_signature ~= signature or row.display_text ~= display_text then
+            row = pf_irc_message_row(self, message, grouped, self.emoji_width, self.emoji_height,
+                self.row_xml, display_text, translate_gutter)
+            row.render_signature = signature
+        end
+        row.translation_action = action
+        rows[index], by_message[message] = row, row
+        if not rawequal(row, previous_rows[index]) then needs_layout = true end
+        previous_message = message
+    end
+
+    if not needs_layout and entry then
         self:TouchMessageView(entry)
         return
     end
 
-    local same_view = self.active_message_view == key
-    local old_minimum = self.messages:GetMinScrollPos()
     local old_position = self.messages:GetCurrentScrollPos()
-    local old_maximum = self.messages:GetMaxScrollPos()
-    local _, was_at_bottom = scroll_edge_state(
-        self.messages, old_minimum, old_maximum, old_position)
-    local paging_anchor = self.history_scroll_anchor and
-        self.history_scroll_anchor.conversation == key
-    self.messages:Clear()
-    if not entry or entry.signature ~= signature then
-        entry = { signature = signature, rows = {}, last_used = 0 }
-        local previous_message = nil
-        for _, message in ipairs(messages) do
-            local grouped = same_message_group(previous_message, message)
-            local row = pf_irc_message_row(self, message, grouped, self.emoji_width, self.emoji_height, self.row_xml)
-            table.insert(entry.rows, row)
-            previous_message = message
+    local _, was_at_bottom = scroll_edge_state(self.messages, self.messages:GetMinScrollPos(),
+        self.messages:GetMaxScrollPos(), old_position)
+    local paging = self.history_scroll_anchor and self.history_scroll_anchor.conversation == key
+    local anchor_row, anchor_offset
+    if same_view and not was_at_bottom and not paging and #previous_rows > 0 then
+        local viewport, bounds = Frect(), Frect()
+        self.messages:GetAbsoluteRect(viewport)
+        for index = self:FirstVisibleMessageRow(previous_rows, viewport, bounds), #previous_rows do
+            anchor_row = by_message[previous_rows[index].message]
+            if anchor_row then
+                previous_rows[index]:GetAbsoluteRect(bounds)
+                anchor_offset = bounds.y1 - viewport.y1
+                break
+            end
         end
-        self.message_view_cache[key] = entry
     end
 
-    for _, row in ipairs(entry.rows) do
-        -- Message rows are detached and reused when the player switches
-        -- conversations. Giving CUIScrollView ownership here makes Clear()
-        -- destroy a cached native window and leaves Lua holding a dangling
-        -- pointer; the next UI frame then crashes in CDialogHolder::OnFrame.
+    if self.translation_hover_row then self.translation_hover_row = nil end
+    self.messages:Clear()
+    for _, row in ipairs(rows) do
+        -- Lua owns cached rows so the native Clear() only detaches them.
         row:SetAutoDelete(false)
         self.messages:AddWindow(row, false)
     end
-    self.message_rows = entry.rows
+    entry = { style = style, rows = rows, by_message = by_message }
+    self.message_view_cache[key] = entry
+    self.message_rows = rows
     self.active_message_view = key
     self:TouchMessageView(entry)
     self:TrimMessageViewCache(key)
-    if not same_view or (was_at_bottom and not paging_anchor) then
+    if not same_view or (was_at_bottom and not paging) then
         self.pending_message_scroll_frames = 2
         self.messages:ScrollToEnd()
     else
         self.messages:SetScrollPos(old_position)
+        if anchor_row then
+            local viewport, bounds = Frect(), Frect()
+            self.messages:GetAbsoluteRect(viewport)
+            anchor_row:GetAbsoluteRect(bounds)
+            local delta = math.floor(bounds.y1 - viewport.y1 - anchor_offset + 0.5)
+            if delta ~= 0 then self.messages:SetScrollPos(self.messages:GetCurrentScrollPos() + delta) end
+        end
+    end
+end
+
+function pf_irc_chat_tab:RefreshMessages(state)
+    self.display_settings = pf_irc_chat_config.get_display_settings() or pf_irc_chat_display.apply({})
+    local messages = pf_irc_chat_display.filter(pf_irc_chat.get_messages(), self.display_settings)
+    self.visible_message_count = #messages
+    local style = pf_irc_chat_display.signature(self.display_settings) .. pf_irc_localization.language()
+    self:ShowMessageView(state.active_conversation, messages, style, pf_irc_chat_translate.sync_settings())
+    self.translation_view_dirty = false
+    local anchor = self.history_scroll_anchor
+    if anchor and anchor.conversation == state.active_conversation then
+        if anchor.direction == "older" then
+            local new_maximum = self.messages:GetMaxScrollPos()
+            self.messages:SetScrollPos(anchor.position + (new_maximum - anchor.maximum))
+        else
+            self.messages:SetScrollPos(anchor.position)
+        end
+        self.history_scroll_anchor = nil
     end
 end
 
@@ -1855,22 +1990,7 @@ function pf_irc_chat_tab:RefreshChat(state)
 
     self.messages:Show(true)
     self.messages:Enable(true)
-    self.display_settings = pf_irc_chat_config.get_display_settings() or pf_irc_chat_display.apply({})
-    local messages = pf_irc_chat_display.filter(pf_irc_chat.get_messages(), self.display_settings)
-    self.visible_message_count = #messages
-    local message_signature = pf_irc_chat_display.signature(self.display_settings) ..
-        pf_irc_localization.language() .. message_list_signature(messages)
-    self:ShowMessageView(state.active_conversation, messages, message_signature)
-    local anchor = self.history_scroll_anchor
-    if anchor and anchor.conversation == state.active_conversation then
-        if anchor.direction == "older" then
-            local new_maximum = self.messages:GetMaxScrollPos()
-            self.messages:SetScrollPos(anchor.position + (new_maximum - anchor.maximum))
-        else
-            self.messages:SetScrollPos(anchor.position)
-        end
-        self.history_scroll_anchor = nil
-    end
+    self:RefreshMessages(state)
     local visible_users = pf_irc_chat.get_visible_users()
     self.users_caption:SetText(string.format(translated("pf_irc_participants_count"), #visible_users))
     self:RefreshUsers(visible_users)
@@ -2058,6 +2178,7 @@ end
 
 function pf_irc_chat_tab:ApplyLanguage()
     self.row_xml:refresh_language()
+    if self.translation_draft then self:RefreshTranslationLanguageLists() end
     -- Center the checkbox with its actual translated caption in both RU/EN.
     self.auto_login_label:AdjustWidthToText()
     local gap = 5
@@ -2386,6 +2507,125 @@ function pf_irc_chat_tab:SetSettingsWindows(windows, shown)
     end
 end
 
+function pf_irc_chat_tab:InitTranslationSettings(xml)
+    local path = "settings:translation:"
+    self.settings_tab_translation = xml:Init3tButton("settings:tab_translation", self.settings)
+    self.translation_panel = xml:InitStatic("settings:translation", self.settings)
+    local panel = self.translation_panel
+    self.translation_manual = xml:InitCheck(path .. "manual", panel)
+    self.translation_automatic = xml:InitCheck(path .. "automatic", panel)
+    for _, name in ipairs({ "manual_label", "automatic_label", "target_label", "excluded_label", "disclosure" }) do
+        xml:InitTextWnd(path .. name, panel)
+    end
+    self.translation_target_list = xml:InitListBox(path .. "target_list", panel)
+    self.translation_excluded_list = xml:InitListBox(path .. "excluded_list", panel)
+    self.translation_target_list:ShowSelectedItem(true)
+    self:Register(self.settings_tab_translation, "settings_tab_translation")
+    self:Register(self.translation_target_list, "settings_translation_target")
+    self:Register(self.translation_excluded_list, "settings_translation_excluded")
+    self:AddCallback("settings_tab_translation", ui_events.BUTTON_CLICKED,
+        self.ShowTranslationSettingsTab, self)
+    self:AddCallback("settings_translation_target", ui_events.LIST_ITEM_CLICKED,
+        self.SelectTranslationTarget, self)
+    self:AddCallback("settings_translation_excluded", ui_events.LIST_ITEM_CLICKED,
+        self.ToggleTranslationException, self)
+    panel:Show(false)
+    panel:Enable(false)
+end
+
+function pf_irc_chat_tab:ShowTranslationSettingsTab()
+    self:ShowSettingsPage("translation")
+end
+
+function pf_irc_chat_tab:UpdateTranslationException(item, code, target)
+    local inherent = code == target
+    local selected = inherent or self.translation_draft.excluded[code] == true
+    local label = (selected and "[x]  " or "[ ]  ") .. pf_irc_chat_translate.language_name(code)
+    if inherent then label = label .. "  " .. pf_irc_localization.utf8("pf_irc_translate_target_badge") end
+    item:GetTextItem():SetText(pf_irc_text_codec.to_ui(label))
+    item:SetTextColor(inherent and GetARGB(255, 165, 155, 119) or
+        (selected and GetARGB(255, 232, 192, 109) or GetARGB(255, 195, 198, 192)))
+end
+
+function pf_irc_chat_tab:RefreshTranslationExceptions()
+    local target = pf_irc_chat_translate.effective_target(self.translation_draft.target)
+    if self.translation_excluded_items then
+        for code, item in pairs(self.translation_excluded_items) do
+            self:UpdateTranslationException(item, code, target)
+        end
+        return
+    end
+    self.translation_excluded_items = {}
+    for _, code in ipairs(pf_irc_chat_translate.source_languages()) do
+        local item = pf_irc_profile_item("", 275)
+        item.language_code = code
+        self.translation_excluded_list:AddExistingItem(item)
+        self.translation_excluded_items[code] = item
+        self:UpdateTranslationException(item, code, target)
+    end
+end
+
+function pf_irc_chat_tab:SelectTranslationTarget()
+    local item = self.translation_target_list:GetSelectedItem()
+    if not item or not self.translation_draft then return end
+    self.translation_draft.target = item.language_code
+    self:RefreshTranslationLanguageLists()
+end
+
+function pf_irc_chat_tab:ToggleTranslationException()
+    local item = self.translation_excluded_list:GetSelectedItem()
+    if not item or not self.translation_draft then return end
+    local code = item.language_code
+    local draft = self.translation_draft
+    local target = pf_irc_chat_translate.effective_target(draft.target)
+    if code == target then return end
+    draft.excluded[code] = not draft.excluded[code] or nil
+    self:UpdateTranslationException(item, code, target)
+end
+
+function pf_irc_chat_tab:FillTranslationSettings()
+    local translation = pf_irc_chat_translate
+    local settings = pf_irc_chat_config.get_translation_settings()
+    local code = translation.valid_target(settings.target) and settings.target or "game"
+    local excluded = {}
+    for language, value in pairs(settings.excluded) do excluded[language] = value end
+    self.translation_draft = { target = code, excluded = excluded }
+    self.translation_manual:SetCheck(settings.manual)
+    self.translation_automatic:SetCheck(settings.automatic)
+    self:RefreshTranslationLanguageLists()
+end
+
+function pf_irc_chat_tab:RefreshTranslationLanguageLists()
+    local translation = pf_irc_chat_translate
+    if not self.translation_target_list_items then
+        self.translation_target_list_items = {}
+        for index, language in ipairs(translation.target_languages()) do
+            local item = pf_irc_profile_item(translation.language_name(language), 168)
+            item.language_code = language
+            self.translation_target_list:AddExistingItem(item)
+            self.translation_target_list_items[index] = item
+        end
+    end
+    local game_label = translation.language_name("game") .. " (" ..
+        translation.language_name(translation.effective_target("game")) .. ")"
+    for _, item in ipairs(self.translation_target_list_items) do
+        local name = item.language_code == "game" and game_label or translation.language_name(item.language_code)
+        local selected = item.language_code == self.translation_draft.target
+        item:GetTextItem():SetText(pf_irc_text_codec.to_ui((selected and "[x]  " or "[ ]  ") .. name))
+        item:SetTextColor(selected and GetARGB(255, 232, 192, 109) or GetARGB(255, 195, 198, 192))
+    end
+    self:RefreshTranslationExceptions()
+end
+
+function pf_irc_chat_tab:SaveTranslationSettings()
+    local draft = self.translation_draft
+    draft.manual = self.translation_manual:GetCheck() == true
+    draft.automatic = self.translation_automatic:GetCheck() == true
+    local ok = pf_irc_chat_config.save_translation_settings(draft)
+    self.settings_result:SetText(translated(ok and "pf_irc_translate_saved" or "pf_irc_translate_save_failed"))
+    if ok then self.translation_view_dirty = true end
+end
+
 function pf_irc_chat_tab:ShowSettingsPage(page)
     if self.settings_tab == "channels" and page ~= "channels" then
         self:CommitSettingsChannel()
@@ -2428,6 +2668,9 @@ function pf_irc_chat_tab:ShowSettingsPage(page)
     self:SetSettingsWindows(display, page == "display")
     self:SetSettingsWindows({ self.blacklist_panel, self.blacklist_caption, self.blacklist_count,
         self.blacklist_help, self.blacklist_empty, self.blacklist_list, self.blacklist_result }, page == "blacklist")
+    self:SetSettingsWindows({ self.translation_panel }, page == "translation")
+    self:SetSettingsWindows({ self.settings_reset }, page ~= "translation")
+    if page == "translation" and not self.translation_draft then self:FillTranslationSettings() end
     if page == "blacklist" then
         self.blacklist_result:SetText("")
         self:RefreshBlacklist(true)
@@ -2632,6 +2875,7 @@ function pf_irc_chat_tab:FillNotificationSettings()
 end
 
 function pf_irc_chat_tab:ShowSettings()
+    self.translation_draft = nil
     self:ReleaseInlineInput()
     self:CancelPdaConfirmation()
     self:HideQuickChannel()
@@ -2754,6 +2998,7 @@ function pf_irc_chat_tab:ReadNotificationForm()
 end
 
 function pf_irc_chat_tab:SaveSettings()
+    if self.settings_tab == "translation" then return self:SaveTranslationSettings() end
     local profile_name, profile = self:ReadProfileForm()
     local notifications = self:ReadNotificationForm()
     local state = pf_irc_chat.get_state()
@@ -2964,7 +3209,7 @@ function pulse()
     end
     local online = false
     if chat_singleton then
-        chat_singleton:Pulse()
+        chat_singleton:Pulse(true)
         local ok, scope = pcall(function() return chat_singleton:InputScope() end)
         online = ok and scope == "chat"
     end
@@ -2973,6 +3218,7 @@ end
 
 function before_game_reload(reason)
     local window = chat_singleton
+    if window and pf_irc_chat_translate then pcall(pf_irc_chat_translate.prepare_reload) end
     ui_trace("preparing reload: " .. tostring(reason or "unspecified"))
     if not window then
         ui_trace("reload UI already released")

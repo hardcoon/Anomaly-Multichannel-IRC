@@ -24,7 +24,7 @@ local function fixture()
         WriteFile=function(_,data,count,written)
             control.writes[#control.writes+1]=data written[0]=count return 1
         end,
-        PeekNamedPipe=function(_,_,_,_,available) available[0]=0 return 1 end
+        PeekNamedPipe=function(_,_,_,_,available) available[0]=0 return control.pipe_lost and 0 or 1 end
     }
     local ffi = {
         cdef=function() end, load=function() return kernel end,
@@ -108,4 +108,16 @@ assert(transport.start(true))
 for i=1,8 do assert(transport.send({"CREDENTIALS_LOAD",tostring(i)})) end
 assert(not transport.send({"CREDENTIALS_LOAD","overflow"}), "startup command queue was unbounded")
 transport.stop(false)
+transport,c=fixture()
+assert(transport.start(true))
+c.ready = true
+assert(#transport.poll(8) == 0 and transport.is_started())
+c.pipe_lost = true
+assert(#transport.poll(8) == 0 and not transport.is_started())
+assert(transport.helper_running() and c.kills == 0, "a dropped pipe killed the IRC session")
+c.pipe_lost = false
+local reused, recovery = transport.attach()
+assert(reused and recovery == "attached" and c.launches == 1)
+transport.stop(true)
+assert(c.kills == 1 and c.writes[#c.writes]:find("QUIT", 1, true), "manual stop did not close the known helper")
 print("PASS startup: slow/failed helper without wait/sleep, FIFO, bounded queue, cancel, timeout, process exit, tick wrap, F9 reuse/no duplicate sessions")
