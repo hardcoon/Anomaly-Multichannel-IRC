@@ -17,228 +17,6 @@ internal static class Program
 {
 	private sealed record LaunchOptions(string PipeName, int? ParentProcessId, string? LogPath, string? ConfigPath, string? IdentityPath);
 
-	private sealed class IpcEmitter : IAsyncDisposable
-	{
-		private sealed record BufferedEvent(DateTime CreatedUtc, string[] Fields);
-
-		private const int MaxBufferedMessages = 100;
-
-		private static readonly TimeSpan MaxBufferedAge = TimeSpan.FromMinutes(5.0);
-
-		private readonly SemaphoreSlim writeLock = new SemaphoreSlim(1, 1);
-
-		private readonly Queue<BufferedEvent> bufferedEvents = new Queue<BufferedEvent>();
-
-		private StreamWriter? writer;
-
-		private NamedPipeServerStream? pipe;
-
-		private long clientId;
-
-		private bool replayPending;
-
-		private int droppedExpired;
-
-		private int droppedByLimit;
-
-		public async Task AttachAsync(long id, StreamWriter value, NamedPipeServerStream serverPipe, CancellationToken cancellationToken)
-		{
-			await writeLock.WaitAsync(cancellationToken);
-			NamedPipeServerStream namedPipeServerStream;
-			try
-			{
-				namedPipeServerStream = pipe;
-				clientId = id;
-				writer = value;
-				pipe = serverPipe;
-				replayPending = true;
-			}
-			finally
-			{
-				writeLock.Release();
-			}
-			if (namedPipeServerStream != null && namedPipeServerStream != serverPipe)
-			{
-				try
-				{
-					await namedPipeServerStream.DisposeAsync();
-				}
-				catch
-				{
-				}
-			}
-		}
-
-		public async Task DetachAsync(long id)
-		{
-			await writeLock.WaitAsync();
-			try
-			{
-				if (clientId == id)
-				{
-					writer = null;
-					pipe = null;
-					clientId = 0L;
-					replayPending = false;
-				}
-			}
-			finally
-			{
-				writeLock.Release();
-			}
-		}
-
-		public async Task EmitAsync(string[] fields)
-		{
-			await writeLock.WaitAsync();
-			try
-			{
-				bool bufferable = ShouldBuffer(fields);
-				if (writer == null || (replayPending && bufferable))
-				{
-					if (bufferable)
-					{
-						BufferUnsafe(fields, DateTime.UtcNow);
-					}
-					return;
-				}
-				try
-				{
-					await writer.WriteLineAsync(Wire.Encode(fields));
-					await writer.FlushAsync();
-				}
-				catch (IOException)
-				{
-					writer = null;
-					clientId = 0L;
-					replayPending = false;
-					if (bufferable)
-					{
-						BufferUnsafe(fields, DateTime.UtcNow);
-					}
-				}
-				catch (ObjectDisposedException)
-				{
-					writer = null;
-					clientId = 0L;
-					replayPending = false;
-					if (bufferable)
-					{
-						BufferUnsafe(fields, DateTime.UtcNow);
-					}
-				}
-			}
-			finally
-			{
-				writeLock.Release();
-			}
-		}
-
-		public async Task FlushBufferedAsync(long id, CancellationToken cancellationToken)
-		{
-			await writeLock.WaitAsync(cancellationToken);
-			try
-			{
-				if (writer == null || clientId != id)
-				{
-					return;
-				}
-				PruneExpiredUnsafe(DateTime.UtcNow);
-				int bufferedCount = bufferedEvents.Count;
-				try
-				{
-					while (bufferedEvents.Count != 0)
-					{
-						BufferedEvent bufferedEvent = bufferedEvents.Peek();
-						await writer.WriteLineAsync(Wire.Encode(bufferedEvent.Fields));
-						await writer.FlushAsync();
-						bufferedEvents.Dequeue();
-					}
-					replayPending = false;
-					if (bufferedCount != 0 || droppedExpired != 0 || droppedByLimit != 0)
-					{
-						DiagnosticLog.Write("ipc_backlog_flushed", $"client={id} messages={bufferedCount} dropped_expired={droppedExpired} dropped_limit={droppedByLimit}");
-					}
-					droppedExpired = 0;
-					droppedByLimit = 0;
-				}
-				catch (IOException)
-				{
-					writer = null;
-					clientId = 0L;
-					replayPending = false;
-				}
-				catch (ObjectDisposedException)
-				{
-					writer = null;
-					clientId = 0L;
-					replayPending = false;
-				}
-			}
-			finally
-			{
-				writeLock.Release();
-			}
-		}
-
-		private static bool ShouldBuffer(string[] fields)
-		{
-			if (fields.Length == 0)
-			{
-				return false;
-			}
-			return fields[0] == "MESSAGE" || fields[0] == "PRIVATE_MESSAGE" || fields[0] == "NOTICE";
-		}
-
-		private void BufferUnsafe(string[] fields, DateTime nowUtc)
-		{
-			PruneExpiredUnsafe(nowUtc);
-			if (bufferedEvents.Count == 0)
-			{
-				DiagnosticLog.Write("ipc_backlog_started", $"limit={MaxBufferedMessages} ttl_seconds={(int)MaxBufferedAge.TotalSeconds}");
-			}
-			while (bufferedEvents.Count >= MaxBufferedMessages)
-			{
-				bufferedEvents.Dequeue();
-				droppedByLimit++;
-			}
-			bufferedEvents.Enqueue(new BufferedEvent(nowUtc, (string[])fields.Clone()));
-		}
-
-		private void PruneExpiredUnsafe(DateTime nowUtc)
-		{
-			DateTime cutoff = nowUtc - MaxBufferedAge;
-			while (bufferedEvents.Count != 0 && bufferedEvents.Peek().CreatedUtc < cutoff)
-			{
-				bufferedEvents.Dequeue();
-				droppedExpired++;
-			}
-		}
-
-		public async ValueTask DisposeAsync()
-		{
-			await writeLock.WaitAsync();
-			NamedPipeServerStream namedPipeServerStream = pipe;
-			writer = null;
-			pipe = null;
-			clientId = 0L;
-			replayPending = false;
-			bufferedEvents.Clear();
-			writeLock.Release();
-			if (namedPipeServerStream != null)
-			{
-				try
-				{
-					await namedPipeServerStream.DisposeAsync();
-				}
-				catch
-				{
-				}
-			}
-			writeLock.Dispose();
-		}
-	}
-
 	private static readonly CancellationTokenSource Shutdown = new CancellationTokenSource();
 
 	public static async Task<int> Main(string[] args)
@@ -510,7 +288,7 @@ internal static class Program
 			{
 				if (emitter != null)
 				{
-					await ((IAsyncDisposable)emitter).DisposeAsync();
+					emitter.Dispose();
 				}
 			}
 		}
@@ -521,11 +299,12 @@ internal static class Program
 				((IDisposable)lifetime).Dispose();
 			}
 		}
-		async Task EmitSessionSnapshotAsync()
+		async Task EmitSessionSnapshotAsync(long id)
 		{
 			await sessionLock.WaitAsync(cancellationToken);
 			try
 			{
+				if (!emitter.IsAttached(id)) return;
 				if (registration != null)
 				{
 					await registration.SnapshotAsync();
@@ -549,30 +328,26 @@ internal static class Program
 			await using (namedPipeServerStream)
 			{
 				using StreamReader reader = new StreamReader(namedPipeServerStream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: false), detectEncodingFromByteOrderMarks: false, 4096, leaveOpen: true);
-				await using StreamWriter writer = new StreamWriter(namedPipeServerStream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: false), 4096, leaveOpen: true)
+				Task writer = emitter.Attach(num, namedPipeServerStream, new[]
 				{
-					NewLine = "\n",
-					AutoFlush = true
-				};
-				await emitter.AttachAsync(num, writer, namedPipeServerStream, cancellationToken);
+					"HELLO", Wire.Version, Environment.ProcessId.ToString(),
+					options.ParentProcessId?.ToString() ?? string.Empty
+				}, cancellationToken);
 				DiagnosticLog.Write("ipc_attach", $"client={num}");
 				try
 				{
-					await emitter.EmitAsync(new string[4]
-					{
-						"HELLO",
-						"5",
-						Environment.ProcessId.ToString(),
-						options.ParentProcessId?.ToString() ?? string.Empty
-					});
-					await EmitSessionSnapshotAsync();
-					await emitter.FlushBufferedAsync(num, cancellationToken);
+					await EmitSessionSnapshotAsync(num);
+					emitter.CompleteSnapshot(num);
 					while (!cancellationToken.IsCancellationRequested && namedPipeServerStream.IsConnected)
 					{
 						string text;
 						try
 						{
 							text = await reader.ReadLineAsync().WaitAsync(cancellationToken);
+						}
+						catch (ObjectDisposedException)
+						{
+							break;
 						}
 						catch (IOException)
 						{
@@ -616,6 +391,7 @@ internal static class Program
 								await sessionLock.WaitAsync(cancellationToken);
 								try
 								{
+									if (!emitter.IsAttached(num)) break;
 									ConnectionProfile profile;
 									switch (fields[0].ToUpperInvariant())
 									{
@@ -986,7 +762,8 @@ internal static class Program
 				}
 				finally
 				{
-					await emitter.DetachAsync(num);
+					emitter.Detach(num);
+					await writer;
 					DiagnosticLog.Write("ipc_detach", $"client={num}");
 					if (!options.ParentProcessId.HasValue)
 					{

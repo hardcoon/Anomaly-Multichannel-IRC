@@ -8,17 +8,19 @@ bridge is provided as `bin/pf_irc_bridge.exe`.
 
 ## Addon variants
 
-- [Standard version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.9), branch `main`: a separate `.log` for each channel and private conversation.
-- [SQLite](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.9-sqlite), branch `sqlite-history`: history in SQLite databases inside `appdata`. The library is included; no separate SQLite installation is needed.
+- [Standard version](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.10), branch `main`: a separate `.log` for each channel and private conversation.
+- [SQLite](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/tag/v0.2.10-sqlite), branch `sqlite-history`: history in SQLite databases inside `appdata`. The library is included; no separate SQLite installation is needed.
 
 Both variants provide the same chat features; history storage differs. Install
 one variant. History is not transferred between variants automatically.
 
 A global **IPv4 / IPv4 + IPv6** button next to TCP/WSS in PDA settings controls all profiles and registration. IPv4-only is the default. The bundled setting is `use_ipv6 = false` in `[general_default]`.
 
+Click the icon beside a message to translate it into the game's language. Click again to see the original. Under **Auto-translation** in PDA settings you can choose a target language, exclude languages and turn on automatic translation of visible messages. Automatic translation is off by default. Message text, including private messages, is sent to Google for translation.
+
 ## Diagnostics for players
 
-[Download Game chat diagnostics 1.0.4](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.9/Game-Chat-Diagnostics-1.0.4.zip).
+[Download Game chat diagnostics 1.0.4](https://github.com/hardcoon/Anomaly-Multichannel-IRC/releases/download/v0.2.10/Game-Chat-Diagnostics-1.0.4.zip).
 This optional standalone utility is primarily for players who cannot connect
 to the chat. It supports both the standard and SQLite addon versions, checks
 connectivity, looks for potential network restrictions and saves a TXT report
@@ -61,10 +63,8 @@ Modded Exes is a mandatory part of the environment.
 
 - the bridge starts for saved-password lookup or manual/automatic sign-in,
   and exits together with the game process that launched it;
-- if the Lua IPC connection is temporarily lost during an F9 reload, the
-  bridge keeps up to 100 incoming messages no older than 5 minutes in memory
-  and replays them in order after the interface reconnects; exiting the bridge
-  process clears this queue;
+- the bridge keeps servicing IRC while the game is paused, minimized or loading a save. It retries temporary server disconnects.
+- if the PDA stops reading events, the bridge keeps up to 100 pending messages from the last five minutes and delivers them in order when the PDA reconnects. The queue is cleared when the bridge exits.
 - one active profile creates one connection to an IRC server and can join
   multiple channels through that connection; up to four channels connect and
   pass checks concurrently, so a delayed channel does not block the others;

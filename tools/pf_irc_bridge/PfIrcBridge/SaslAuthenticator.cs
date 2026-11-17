@@ -8,6 +8,11 @@ using System.Threading.Tasks;
 
 namespace PfIrcBridge;
 
+internal sealed class SaslTimeoutException : TimeoutException
+{
+	public SaslTimeoutException() : base("Account authentication timed out.") { }
+}
+
 internal sealed class SaslAuthenticator
 {
 	private readonly SaslCredentials credentials;
@@ -15,7 +20,7 @@ internal sealed class SaslAuthenticator
 	private readonly Func<Task> authenticated;
 	private readonly List<string> capabilities = new();
 	private string stage = "ls";
-	private DateTime deadline;
+	private readonly DateTime deadline;
 	public bool Complete => stage == "complete";
 
 	public SaslAuthenticator(SaslCredentials credentials, Func<string, CancellationToken, Task> send,
@@ -28,7 +33,7 @@ internal sealed class SaslAuthenticator
 	public void CheckTimeout(DateTime now)
 	{
 		if (!Complete && now >= deadline)
-			throw new PermanentIrcException("sasl_timeout", "Account authentication timed out. Try again.");
+			throw new SaslTimeoutException();
 	}
 
 	public async Task<bool> HandleAsync(IrcMessage message, CancellationToken token)

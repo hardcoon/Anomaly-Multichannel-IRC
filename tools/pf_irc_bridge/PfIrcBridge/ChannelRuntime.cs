@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 
 namespace PfIrcBridge;
@@ -7,7 +8,7 @@ internal sealed class ChannelRuntime
 {
 	public ChannelProfile Definition { get; set; }
 
-	public Dictionary<string, string> Users { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+	public ConcurrentDictionary<string, string> Users { get; } = new(StringComparer.OrdinalIgnoreCase);
 
 	public Dictionary<string, string>? NamesSnapshot { get; set; }
 

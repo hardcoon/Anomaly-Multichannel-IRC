@@ -174,7 +174,7 @@ function attach()
     end
 
     state.pipe = own_handle(pipe)
-    state.process = nil
+    state.detached = false
     state.pipe_name = pipe_name
     state.read_buffer = ""
     state.started = true
@@ -232,6 +232,7 @@ function start(background)
         nil, nil, startup, process_info) == 0 then
         return false, "helper_start_failed_" .. tostring(kernel32.GetLastError())
     end
+    close_handle("process")
     state.process = own_handle(process_info[0].hProcess)
     kernel32.CloseHandle(process_info[0].hThread)
 
@@ -278,11 +279,24 @@ function start(background)
     return true
 end
 
+-- Losing the local reader must not terminate the process that owns IRC.
+local function detach_pipe()
+    close_handle("pipe")
+    state.started, state.detached = false, true
+    state.read_buffer = ""
+end
+
+function helper_running()
+    return not handle_is_invalid(state.process) and kernel32.WaitForSingleObject(state.process, 0) == 0x102
+end
+
 local function write_data(data)
     local written = ffi.new("PF_IRC_DWORD[1]")
     if kernel32.WriteFile(state.pipe, data, #data, written, nil) == 0 or
         tonumber(written[0]) ~= #data then
-        return false, "helper_write_failed_" .. tostring(kernel32.GetLastError())
+        local error_code = tostring(kernel32.GetLastError())
+        detach_pipe()
+        return false, "helper_write_failed_" .. error_code
     end
     return true
 end
@@ -358,7 +372,7 @@ function poll(max_events)
         if #events >= max_events or read_budget <= 0 then break end
         local available_bytes = ffi.new("PF_IRC_DWORD[1]")
         if kernel32.PeekNamedPipe(state.pipe, nil, 0, nil, available_bytes, nil) == 0 then
-            stop(false)
+            detach_pipe()
             break
         end
         local count = tonumber(available_bytes[0])
@@ -367,7 +381,7 @@ function poll(max_events)
         local buffer = ffi.new("char[?]", count)
         local bytes_read = ffi.new("PF_IRC_DWORD[1]")
         if kernel32.ReadFile(state.pipe, buffer, count, bytes_read, nil) == 0 then
-            stop(false)
+            detach_pipe()
             break
         end
         local received = tonumber(bytes_read[0])
@@ -383,7 +397,9 @@ function poll(max_events)
 end
 
 function stop(send_quit)
+    if send_quit ~= false and state.detached and not state.started then attach() end
     if state.started and send_quit ~= false then pcall(send, { "QUIT" }) end
+    state.detached = false
     close_handle("pipe")
     if state.process ~= nil and not handle_is_invalid(state.process) then
         local WAIT_TIMEOUT = 0x102
